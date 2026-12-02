@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requireApprovedUser } from "@/lib/security/access";
@@ -39,6 +40,10 @@ export async function PATCH(
         403
       );
     }
+
+    revalidatePath("/");
+    revalidatePath("/desafios");
+    revalidatePath(`/desafios/${id}`);
 
     return NextResponse.json({ challenge: data });
   } catch (error) {
@@ -101,6 +106,10 @@ export async function DELETE(
       );
     }
 
+    revalidatePath("/");
+    revalidatePath("/desafios");
+    revalidatePath(`/desafios/${id}`);
+
     return NextResponse.json({ removed: true });
   }
 
@@ -117,6 +126,10 @@ export async function DELETE(
       403
     );
   }
+
+  revalidatePath("/");
+  revalidatePath("/desafios");
+  revalidatePath(`/desafios/${id}`);
 
   return NextResponse.json({ deleted: true });
 }

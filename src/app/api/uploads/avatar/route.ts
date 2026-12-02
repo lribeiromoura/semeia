@@ -1,8 +1,10 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { requireApprovedUser } from "@/lib/security/access";
 import { consumeRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { sanitizeImageBuffer } from "@/lib/security/image-sanitizer";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { invalidateSignedUrlCache } from "@/lib/supabase/storage";
 import { apiError, rateLimitError } from "@/lib/api/responses";
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -55,6 +57,10 @@ export async function POST(request: Request) {
         500
       );
     }
+
+    invalidateSignedUrlCache("avatars", storagePath);
+    revalidatePath("/");
+    revalidatePath("/perfil");
 
     const { data: signed } = await supabase.storage
       .from("avatars")

@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requireApprovedUser } from "@/lib/security/access";
@@ -200,6 +201,13 @@ export async function POST(request: Request) {
           matchedChaptersCount: inserted.matched_chapters_count,
         });
       }
+    }
+
+    revalidatePath("/");
+    revalidatePath("/desafios");
+    revalidatePath("/biblia");
+    for (const published of publishedCheckins) {
+      revalidatePath(`/desafios/${published.challengeId}`);
     }
 
     return NextResponse.json(

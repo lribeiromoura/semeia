@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requireApprovedUser } from "@/lib/security/access";
@@ -91,6 +92,8 @@ export async function PATCH(
         403
       );
     }
+
+    revalidatePath(`/desafios/${existing.challenge_id}`);
 
     return NextResponse.json({
       checkin: {

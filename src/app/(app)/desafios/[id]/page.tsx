@@ -1,5 +1,9 @@
 import { notFound, redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import {
+  getRequestProfile,
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/server/request-context";
 import { createSignedUrlsMap } from "@/lib/supabase/storage";
 import { computeLeaderboard } from "@/lib/domain/scoring";
 import { suggestNextChapter } from "@/lib/domain/scope-matcher";
@@ -27,44 +31,36 @@ export default async function ChallengeDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const user = await getRequestUser();
   if (!user) redirect("/login");
 
-  const [{ data: challenge }, { data: profile }] = await Promise.all([
+  const supabase = await getRequestSupabase();
+
+  // Batch 1: fetch challenge metadata, user profile, members, leaderboard inputs, and first feed page in parallel
+  const [
+    { data: challenge },
+    profile,
+    { data: memberRows },
+    { data: allCheckins },
+    { data: feedRows },
+  ] = await Promise.all([
     supabase.from("challenges").select("*").eq("id", id).maybeSingle(),
+    getRequestProfile(),
     supabase
-      .from("profiles")
-      .select("preferred_translation")
-      .eq("id", user.id)
-      .maybeSingle(),
-  ]);
-
-  if (!challenge) notFound();
-
-  const ch = challenge as ChallengeRow;
-  const todayInTz = getCivilDateInTimezone(new Date(), ch.timezone);
-  const status = getChallengeStatus(ch.start_date, ch.end_date, todayInTz);
-
-  const [{ data: memberRows }, { data: allCheckins }, { data: feedRows }] =
-    await Promise.all([
-      supabase
-        .from("challenge_members")
-        .select("user_id, role, profiles(id, display_name, avatar_path)")
-        .eq("challenge_id", id),
-      supabase
-        .from("challenge_checkins")
-        .select(
-          "user_id, checkin_date, matched_chapters_json, highlighted_verse_ref, reflection"
-        )
-        .eq("challenge_id", id),
-      supabase
-        .from("challenge_checkins")
-        .select(
-          `
+      .from("challenge_members")
+      .select("user_id, role, profiles(id, display_name, avatar_path)")
+      .eq("challenge_id", id)
+      .order("joined_at", { ascending: true }),
+    supabase
+      .from("challenge_checkins")
+      .select(
+        "user_id, checkin_date, matched_chapters_json, highlighted_verse_ref, reflection"
+      )
+      .eq("challenge_id", id),
+    supabase
+      .from("challenge_checkins")
+      .select(
+        `
           id,
           challenge_id,
           user_id,
@@ -79,44 +75,53 @@ export default async function ChallengeDetailPage({
           profiles(id, display_name, avatar_path),
           reading_logs(source, translation_code)
         `
-        )
-        .eq("challenge_id", id)
-        .order("created_at", { ascending: false })
-        .limit(21),
-    ]);
+      )
+      .eq("challenge_id", id)
+      .order("created_at", { ascending: false })
+      .limit(21),
+  ]);
+
+  if (!challenge) notFound();
+
+  const ch = challenge as ChallengeRow;
+  const todayInTz = getCivilDateInTimezone(new Date(), ch.timezone);
+  const status = getChallengeStatus(ch.start_date, ch.end_date, todayInTz);
 
   const feedListRaw = feedRows ?? [];
   const hasMore = feedListRaw.length > 20;
   const feedPage = hasMore ? feedListRaw.slice(0, 20) : feedListRaw;
   const feedIds = feedPage.map((f) => f.id);
 
-  const [{ data: reactionRows }, { data: commentRows }] =
-    feedIds.length > 0
-      ? await Promise.all([
-          supabase
+  const avatarPaths = [
+    ...(memberRows ?? []).map((r) => {
+      const p = Array.isArray(r.profiles) ? r.profiles[0] : r.profiles;
+      return p?.avatar_path ?? null;
+    }),
+    ...feedPage.map((f) => {
+      const p = Array.isArray(f.profiles) ? f.profiles[0] : f.profiles;
+      return p?.avatar_path ?? null;
+    }),
+  ];
+  const photoPaths = feedPage.map((f) => f.photo_path);
+
+  // Batch 2: fetch reactions, comments, avatar signed URLs, and photo signed URLs together in parallel
+  const [{ data: reactionRows }, { data: commentRows }, avatarUrlMap, photoUrlMap] =
+    await Promise.all([
+      feedIds.length > 0
+        ? supabase
             .from("checkin_reactions")
             .select("checkin_id, user_id, reaction_type")
-            .in("checkin_id", feedIds),
-          supabase
+            .in("checkin_id", feedIds)
+        : Promise.resolve({ data: [] }),
+      feedIds.length > 0
+        ? supabase
             .from("checkin_comments")
             .select("checkin_id")
-            .in("checkin_id", feedIds),
-        ])
-      : [{ data: [] }, { data: [] }];
-
-  const [avatarUrlMap, photoUrlMap] = await Promise.all([
-    createSignedUrlsMap(supabase, "avatars", [
-      ...(memberRows ?? []).map((r) => {
-        const p = Array.isArray(r.profiles) ? r.profiles[0] : r.profiles;
-        return p?.avatar_path ?? null;
-      }),
-    ]),
-    createSignedUrlsMap(
-      supabase,
-      "checkin-photos",
-      feedPage.map((f) => f.photo_path)
-    ),
-  ]);
+            .in("checkin_id", feedIds)
+        : Promise.resolve({ data: [] }),
+      createSignedUrlsMap(supabase, "avatars", avatarPaths),
+      createSignedUrlsMap(supabase, "checkin-photos", photoPaths),
+    ]);
 
   const members = (memberRows ?? []).map((row) => {
     const p = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;

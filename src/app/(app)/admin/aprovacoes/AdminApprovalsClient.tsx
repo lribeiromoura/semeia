@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Ban,
@@ -74,10 +75,19 @@ export function AdminApprovalsClient({
   initialUsers: AdminUserItem[];
   initialPreapproved: AdminPreapprovedItem[];
 }) {
+  const router = useRouter();
   const [users, setUsers] = React.useState<AdminUserItem[]>(initialUsers);
   const [preapproved, setPreapproved] =
     React.useState<AdminPreapprovedItem[]>(initialPreapproved);
   const [busyId, setBusyId] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setUsers(initialUsers);
+  }, [initialUsers]);
+
+  React.useEffect(() => {
+    setPreapproved(initialPreapproved);
+  }, [initialPreapproved]);
 
   const [emailsInput, setEmailsInput] = React.useState("");
   const [noteInput, setNoteInput] = React.useState("");
@@ -119,6 +129,7 @@ export function AdminApprovalsClient({
       else if (nextStatus === "blocked")
         toast.success("Usuário bloqueado (histórico nos desafios preservado).");
       else toast.success("Solicitação marcada como recusada.");
+      router.refresh();
     } finally {
       setBusyId(null);
     }
@@ -143,6 +154,7 @@ export function AdminApprovalsClient({
 
       setUsers((prev) => prev.filter((u) => u.userId !== user.userId));
       toast.success("Cadastro excluído definitivamente.");
+      router.refresh();
     } finally {
       setBusyId(null);
     }
@@ -215,6 +227,7 @@ export function AdminApprovalsClient({
           ? `E-mails salvos e ${autoCount} cadastro(s) pendente(s) aprovado(s) automaticamente!`
           : "E-mail(s) pré-autorizado(s) salvo(s)!"
       );
+      router.refresh();
     } finally {
       setAddingEmails(false);
     }
@@ -232,6 +245,7 @@ export function AdminApprovalsClient({
       }
       setPreapproved((prev) => prev.filter((item) => item.id !== id));
       toast.success("E-mail removido da lista de pré-autorizados.");
+      router.refresh();
     } finally {
       setBusyId(null);
     }

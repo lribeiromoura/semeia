@@ -47,6 +47,12 @@ const baseSecurityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  experimental: {
+    staleTimes: {
+      dynamic: 45,
+      static: 45,
+    },
+  },
   images: {
     unoptimized: true,
   },

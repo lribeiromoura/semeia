@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import {
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/server/request-context";
 import { getAccountAccess } from "@/lib/security/access";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { STALE_PENDING_DAYS } from "@/lib/security/privacy";
@@ -14,16 +17,17 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function AdminApprovalsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const user = await getRequestUser();
   if (!user) {
     redirect("/login");
   }
 
-  const access = await getAccountAccess(supabase, user);
+  // Live DB authorization check is mandatory for the platform admin panel
+  const supabase = await getRequestSupabase();
+  const access = await getAccountAccess(supabase, {
+    id: user.id,
+    email: user.email,
+  });
   if (!access?.is_platform_admin) {
     redirect("/");
   }

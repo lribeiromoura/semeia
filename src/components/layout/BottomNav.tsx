@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { BookOpen, Home, Plus, Trophy, User } from "lucide-react";
 import { Hitbox } from "@/components/ui/hitbox";
+import {
+  isNavRouteActive,
+  useOptimisticNavigation,
+} from "./NavigationProvider";
 
 interface BottomNavProps {
   onQuickCheckin: () => void;
@@ -19,13 +22,13 @@ const RIGHT_ITEMS = [
   { href: "/perfil", label: "Perfil", icon: User },
 ];
 
-function isRouteActive(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
+function isPrimaryClick(e: React.MouseEvent<HTMLAnchorElement>): boolean {
+  return !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0;
 }
 
 export function BottomNav({ onQuickCheckin }: BottomNavProps) {
-  const pathname = usePathname();
+  const { activeHref, beginNavigation, prefetchRoute } =
+    useOptimisticNavigation();
 
   return (
     <nav
@@ -34,11 +37,17 @@ export function BottomNav({ onQuickCheckin }: BottomNavProps) {
     >
       <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-2">
         {LEFT_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active = isRouteActive(pathname, href);
+          const active = isNavRouteActive(activeHref, href);
           return (
             <Link
               key={href}
               href={href}
+              aria-current={active ? "page" : undefined}
+              onTouchStart={() => prefetchRoute(href)}
+              onMouseEnter={() => prefetchRoute(href)}
+              onClick={(e) => {
+                if (isPrimaryClick(e)) beginNavigation(href);
+              }}
               className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
                 active
                   ? "text-primary"
@@ -66,11 +75,17 @@ export function BottomNav({ onQuickCheckin }: BottomNavProps) {
         </div>
 
         {RIGHT_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active = isRouteActive(pathname, href);
+          const active = isNavRouteActive(activeHref, href);
           return (
             <Link
               key={href}
               href={href}
+              aria-current={active ? "page" : undefined}
+              onTouchStart={() => prefetchRoute(href)}
+              onMouseEnter={() => prefetchRoute(href)}
+              onClick={(e) => {
+                if (isPrimaryClick(e)) beginNavigation(href);
+              }}
               className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
                 active
                   ? "text-primary"

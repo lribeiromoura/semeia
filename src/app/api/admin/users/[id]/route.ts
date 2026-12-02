@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requirePlatformAdmin } from "@/lib/security/access";
@@ -70,6 +71,8 @@ export async function PATCH(
       );
     }
 
+    revalidatePath("/admin/aprovacoes");
+
     return NextResponse.json({
       user: {
         userId: updated.user_id,
@@ -140,6 +143,8 @@ export async function DELETE(
       500
     );
   }
+
+  revalidatePath("/admin/aprovacoes");
 
   return NextResponse.json({ deleted: true });
 }

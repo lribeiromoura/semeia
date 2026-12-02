@@ -9,7 +9,11 @@ import {
   Plus,
   Trophy,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import {
+  getRequestProfile,
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/server/request-context";
 import { normalizeTranslationCode } from "@/lib/bible/types";
 import {
   formatChapterList,
@@ -22,7 +26,7 @@ import {
   getChallengeStatus,
   getCivilDateInTimezone,
 } from "@/lib/domain/timezone";
-import type { ChallengeRow, ReadingLogRow } from "@/lib/supabase/database.types";
+import type { ReadingSource } from "@/lib/supabase/database.types";
 import { StreakBadges } from "@/components/challenge/StreakBadges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,54 +47,73 @@ import {
 } from "@/components/ui/empty";
 import { HomeQuickActionsClient } from "./HomeQuickActionsClient";
 
-export default async function HomePage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+interface HomeReadingLogProjection {
+  id: string;
+  chapters_json: ChapterRef[];
+  chapters_count: number;
+  translation_code: string;
+  source: ReadingSource;
+  created_at: string;
+}
 
+interface HomeChallengeProjection {
+  id: string;
+  title: string;
+  start_date: string;
+  end_date: string;
+  timezone: string;
+  daily_min_chapters: number;
+  created_at: string;
+}
+
+interface HomeChallengeMemberRow {
+  challenge_id: string;
+  challenges: HomeChallengeProjection | HomeChallengeProjection[] | null;
+}
+
+export default async function HomePage() {
+  const user = await getRequestUser();
   if (!user) redirect("/login");
 
-  const [{ data: profile }, { data: memberships }, { data: readingLogs }] =
-    await Promise.all([
-      supabase
-        .from("profiles")
-        .select("display_name, preferred_translation")
-        .eq("id", user.id)
-        .single(),
-      supabase
-        .from("challenge_members")
-        .select("challenge_id")
-        .eq("user_id", user.id),
-      supabase
-        .from("reading_logs")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(50),
-    ]);
+  const supabase = await getRequestSupabase();
+  // 36h UTC lookback safely covers "today" across every IANA timezone (UTC-12..UTC+14)
+  const lookbackDateIso = new Date(Date.now() - 36 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
 
-  const challengeIds = (memberships ?? []).map((m) => m.challenge_id);
-  const [{ data: challengesRaw }, { data: myCheckinsRaw }] =
-    challengeIds.length > 0
-      ? await Promise.all([
-          supabase
-            .from("challenges")
-            .select("*")
-            .in("id", challengeIds)
-            .order("created_at", { ascending: false }),
-          supabase
-            .from("challenge_checkins")
-            .select("challenge_id, checkin_date, matched_chapters_count")
-            .eq("user_id", user.id)
-            .in("challenge_id", challengeIds),
-        ])
-      : [{ data: [] }, { data: [] }];
+  const [
+    profile,
+    { data: readingLogs },
+    { data: membershipRows },
+    { data: recentCheckinsRaw },
+  ] = await Promise.all([
+    getRequestProfile(),
+    supabase
+      .from("reading_logs")
+      .select(
+        "id, chapters_json, chapters_count, translation_code, source, created_at"
+      )
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    supabase
+      .from("challenge_members")
+      .select(
+        "challenge_id, challenges!inner(id, title, start_date, end_date, timezone, daily_min_chapters, created_at)"
+      )
+      .eq("user_id", user.id),
+    supabase
+      .from("challenge_checkins")
+      .select("challenge_id, checkin_date, matched_chapters_count")
+      .eq("user_id", user.id)
+      .gte("checkin_date", lookbackDateIso),
+  ]);
 
-  const logs = (readingLogs ?? []) as ReadingLogRow[];
+  const logs = (readingLogs ?? []) as HomeReadingLogProjection[];
   const totalChaptersRead = logs.reduce((sum, l) => sum + l.chapters_count, 0);
 
-  const todayBr = getCivilDateInTimezone(new Date(), DEFAULT_TIMEZONE);
+  const now = new Date();
+  const todayBr = getCivilDateInTimezone(now, DEFAULT_TIMEZONE);
   const personalDates = logs.map((l) =>
     getCivilDateInTimezone(new Date(l.created_at), DEFAULT_TIMEZONE)
   );
@@ -109,11 +132,21 @@ export default async function HomePage() {
     continueRef = getAdjacentChapters(last).next ?? last;
   }
 
-  const activeChallenges = ((challengesRaw ?? []) as ChallengeRow[])
+  const challengesList: HomeChallengeProjection[] = (
+    (membershipRows ?? []) as unknown as HomeChallengeMemberRow[]
+  )
+    .map((row) =>
+      Array.isArray(row.challenges) ? row.challenges[0] : row.challenges
+    )
+    .filter((c): c is HomeChallengeProjection => Boolean(c))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+  const recentCheckins = recentCheckinsRaw ?? [];
+  const activeChallenges = challengesList
     .map((c) => {
-      const todayInTz = getCivilDateInTimezone(new Date(), c.timezone);
+      const todayInTz = getCivilDateInTimezone(now, c.timezone);
       const status = getChallengeStatus(c.start_date, c.end_date, todayInTz);
-      const todayCount = (myCheckinsRaw ?? [])
+      const todayCount = recentCheckins
         .filter((ck) => ck.challenge_id === c.id && ck.checkin_date === todayInTz)
         .reduce((s, ck) => s + ck.matched_chapters_count, 0);
       return {
@@ -126,7 +159,7 @@ export default async function HomePage() {
     .filter((c) => c.status === "active");
 
   // Group personal reading history by date in America/Sao_Paulo
-  const historyByDate = new Map<string, ReadingLogRow[]>();
+  const historyByDate = new Map<string, HomeReadingLogProjection[]>();
   for (const log of logs) {
     const dateKey = getCivilDateInTimezone(
       new Date(log.created_at),

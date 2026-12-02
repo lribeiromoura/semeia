@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   BookMarked,
   BookOpen,
@@ -83,10 +84,16 @@ export function FeedList({
   currentUserId?: string;
   todayInChallengeTz?: string;
 }) {
+  const router = useRouter();
   const [items, setItems] = React.useState<FeedItem[]>(initialItems);
   const [nextCursor, setNextCursor] = React.useState<string | null>(
     initialNextCursor
   );
+
+  React.useEffect(() => {
+    setItems(initialItems);
+    setNextCursor(initialNextCursor);
+  }, [initialItems, initialNextCursor]);
   const [loadingMore, setLoadingMore] = React.useState(false);
   const [activeCommentsCheckinId, setActiveCommentsCheckinId] = React.useState<
     string | null
@@ -147,6 +154,7 @@ export function FeedList({
       );
       toast.success("Reflexão atualizada!");
       setEditingItem(null);
+      router.refresh();
     } catch {
       toast.error("Erro inesperado ao salvar a edição.");
     } finally {
@@ -198,6 +206,7 @@ export function FeedList({
             : item
         )
       );
+      router.refresh();
     } catch {
       toast.error("Não foi possível atualizar sua reação.");
     }

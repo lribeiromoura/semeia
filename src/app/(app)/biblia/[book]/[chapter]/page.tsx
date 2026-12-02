@@ -1,5 +1,8 @@
 import { notFound, redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import {
+  getRequestProfile,
+  getRequestUser,
+} from "@/lib/server/request-context";
 import { isValidChapterRef } from "@/lib/bible/catalog";
 import { normalizeTranslationCode } from "@/lib/bible/types";
 import { BibleReader } from "@/components/bible/BibleReader";
@@ -17,18 +20,12 @@ export default async function BibleChapterPage({
     notFound();
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [user, profile] = await Promise.all([
+    getRequestUser(),
+    getRequestProfile(),
+  ]);
 
   if (!user) redirect("/login");
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("preferred_translation")
-    .eq("id", user.id)
-    .maybeSingle();
 
   return (
     <BibleReader

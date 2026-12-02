@@ -1,32 +1,35 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { getAccountAccess } from "@/lib/security/access";
+import {
+  getRequestAuth,
+  getRequestProfile,
+  getRequestSupabase,
+} from "@/lib/server/request-context";
 import { createSignedUrlsMap } from "@/lib/supabase/storage";
 import type { ProfileRow } from "@/lib/supabase/database.types";
 import { ProfileFormClient } from "./ProfileFormClient";
 
 export default async function PerfilPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [auth, profile] = await Promise.all([
+    getRequestAuth(),
+    getRequestProfile(),
+  ]);
 
-  if (!user) {
+  if (!auth) {
     redirect("/login");
   }
-
-  const [{ data: profile }, access] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", user.id).single(),
-    getAccountAccess(supabase, user),
-  ]);
 
   if (!profile) {
     redirect("/onboarding");
   }
 
-  const avatarMap = await createSignedUrlsMap(supabase, "avatars", [
-    profile.avatar_path,
-  ]);
+  let initialAvatarUrl: string | null = null;
+  if (profile.avatar_path) {
+    const supabase = await getRequestSupabase();
+    const avatarMap = await createSignedUrlsMap(supabase, "avatars", [
+      profile.avatar_path,
+    ]);
+    initialAvatarUrl = avatarMap.get(profile.avatar_path) ?? null;
+  }
 
   return (
     <div className="space-y-6">
@@ -40,13 +43,9 @@ export default async function PerfilPage() {
 
       <ProfileFormClient
         profile={profile as ProfileRow}
-        email={user.email ?? ""}
-        initialAvatarUrl={
-          profile.avatar_path
-            ? avatarMap.get(profile.avatar_path) ?? null
-            : null
-        }
-        isPlatformAdmin={Boolean(access?.is_platform_admin)}
+        email={auth.email}
+        initialAvatarUrl={initialAvatarUrl}
+        isPlatformAdmin={auth.isPlatformAdmin}
       />
     </div>
   );

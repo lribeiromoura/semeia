@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import {
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/server/request-context";
 import type { ChallengeRow } from "@/lib/supabase/database.types";
 import { Button } from "@/components/ui/button";
 import { ChallengeSettingsClient } from "./ChallengeSettingsClient";
@@ -12,12 +15,10 @@ export default async function ChallengeSettingsPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const user = await getRequestUser();
   if (!user) redirect("/login");
+
+  const supabase = await getRequestSupabase();
 
   const [{ data: challenge }, { data: memberRows }] = await Promise.all([
     supabase.from("challenges").select("*").eq("id", id).maybeSingle(),

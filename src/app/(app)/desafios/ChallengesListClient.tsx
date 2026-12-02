@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { KeyRound, Plus, Trophy } from "lucide-react";
 import { toast } from "sonner";
-import type { ChallengeRow } from "@/lib/supabase/database.types";
-import { ChallengeCard } from "@/components/challenge/ChallengeCard";
+import {
+  ChallengeCard,
+  type ChallengeSummaryItem,
+} from "@/components/challenge/ChallengeCard";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -21,15 +23,10 @@ import { Input } from "@/components/ui/input";
 import { ResponsiveModal } from "@/components/ui/responsive-modal";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-type EnrichedChallenge = ChallengeRow & {
-  role: string;
-  status: "upcoming" | "active" | "ended";
-};
-
 export function ChallengesListClient({
   challenges,
 }: {
-  challenges: EnrichedChallenge[];
+  challenges: ChallengeSummaryItem[];
 }) {
   const router = useRouter();
   const [joinOpen, setJoinOpen] = React.useState(false);

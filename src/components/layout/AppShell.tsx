@@ -7,6 +7,10 @@ import Link from "next/link";
 import { QuickCheckinModal } from "@/components/checkin/QuickCheckinModal";
 import { BottomNav } from "./BottomNav";
 import { DesktopSidebar } from "./DesktopSidebar";
+import {
+  NavigationProvider,
+  useOptimisticNavigation,
+} from "./NavigationProvider";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface AppShellProps {
@@ -17,7 +21,7 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
-export function AppShell({
+function AppShellInner({
   displayName,
   avatarUrl,
   preferredTranslation,
@@ -25,6 +29,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
+  const { beginNavigation } = useOptimisticNavigation();
   const [quickOpen, setQuickOpen] = React.useState(false);
 
   // Challenge detail screen expands cleanly on desktop to fit 680px feed + 340px side panel
@@ -43,7 +48,15 @@ export function AppShell({
 
       {/* Mobile Compact Header */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border/70 bg-background/95 px-4 backdrop-blur-md lg:hidden">
-        <Link href="/" className="flex items-center gap-2">
+        <Link
+          href="/"
+          onClick={(e) => {
+            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+              beginNavigation("/");
+            }
+          }}
+          className="flex items-center gap-2"
+        >
           <span className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground">
             <Sprout className="size-4" />
           </span>
@@ -70,5 +83,13 @@ export function AppShell({
         preferredTranslation={preferredTranslation}
       />
     </div>
+  );
+}
+
+export function AppShell(props: AppShellProps) {
+  return (
+    <NavigationProvider isPlatformAdmin={props.isPlatformAdmin}>
+      <AppShellInner {...props} />
+    </NavigationProvider>
   );
 }

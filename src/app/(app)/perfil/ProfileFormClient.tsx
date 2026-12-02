@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { clearBibleChapterMemoryCache } from "@/lib/bible/client-cache";
 import {
   DEFAULT_PT_BR_TRANSLATIONS,
   normalizeTranslationCode,
@@ -98,6 +99,7 @@ export function ProfileFormClient({
       .from("profiles")
       .update({ theme_preference: next })
       .eq("id", profile.id);
+    router.refresh();
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -201,10 +203,15 @@ export function ProfileFormClient({
   }
 
   async function handleLogout() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.replace("/login");
-    router.refresh();
+    clearBibleChapterMemoryCache();
+    try {
+      await Promise.allSettled([
+        fetch("/api/auth/logout", { method: "POST" }),
+        createClient().auth.signOut(),
+      ]);
+    } finally {
+      window.location.assign("/login");
+    }
   }
 
   return (

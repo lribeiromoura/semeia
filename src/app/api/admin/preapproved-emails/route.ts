@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requirePlatformAdmin } from "@/lib/security/access";
@@ -77,6 +78,8 @@ export async function POST(request: Request) {
         .in("email", uniqueEmails)
         .eq("approval_status", "pending");
     }
+
+    revalidatePath("/admin/aprovacoes");
 
     return NextResponse.json(
       {

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import {
   BookOpen,
   Home,
@@ -14,6 +13,10 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import {
+  isNavRouteActive,
+  useOptimisticNavigation,
+} from "./NavigationProvider";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface DesktopSidebarProps {
@@ -31,9 +34,8 @@ const NAV_ITEMS = [
   { href: "/perfil", label: "Perfil", icon: User },
 ];
 
-function isRouteActive(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
+function isPrimaryClick(e: React.MouseEvent<HTMLAnchorElement>): boolean {
+  return !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0;
 }
 
 export function DesktopSidebar({
@@ -43,11 +45,19 @@ export function DesktopSidebar({
   isPlatformAdmin = false,
   onQuickCheckin,
 }: DesktopSidebarProps) {
-  const pathname = usePathname();
+  const { activeHref, beginNavigation, prefetchRoute } =
+    useOptimisticNavigation();
 
   return (
     <aside className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:w-64 lg:flex-col lg:border-r lg:border-border/80 lg:bg-card/60 lg:px-4 lg:py-6">
-      <Link href="/" className="flex items-center gap-2.5 px-2">
+      <Link
+        href="/"
+        onMouseEnter={() => prefetchRoute("/")}
+        onClick={(e) => {
+          if (isPrimaryClick(e)) beginNavigation("/");
+        }}
+        className="flex items-center gap-2.5 px-2"
+      >
         <div className="flex size-9 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
           <Sprout className="size-5" />
         </div>
@@ -73,11 +83,16 @@ export function DesktopSidebar({
 
       <nav aria-label="Menu lateral" className="mt-6 flex-1 space-y-1">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active = isRouteActive(pathname, href);
+          const active = isNavRouteActive(activeHref, href);
           return (
             <Link
               key={href}
               href={href}
+              aria-current={active ? "page" : undefined}
+              onMouseEnter={() => prefetchRoute(href)}
+              onClick={(e) => {
+                if (isPrimaryClick(e)) beginNavigation(href);
+              }}
               className={`flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
                 active
                   ? "bg-accent text-accent-foreground"
@@ -92,8 +107,17 @@ export function DesktopSidebar({
         {isPlatformAdmin ? (
           <Link
             href="/admin/aprovacoes"
+            aria-current={
+              isNavRouteActive(activeHref, "/admin/aprovacoes")
+                ? "page"
+                : undefined
+            }
+            onMouseEnter={() => prefetchRoute("/admin/aprovacoes")}
+            onClick={(e) => {
+              if (isPrimaryClick(e)) beginNavigation("/admin/aprovacoes");
+            }}
             className={`flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
-              isRouteActive(pathname, "/admin/aprovacoes")
+              isNavRouteActive(activeHref, "/admin/aprovacoes")
                 ? "bg-accent text-accent-foreground"
                 : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
             }`}
@@ -111,10 +135,16 @@ export function DesktopSidebar({
         </div>
         <Link
           href="/perfil"
+          onMouseEnter={() => prefetchRoute("/perfil")}
+          onClick={(e) => {
+            if (isPrimaryClick(e)) beginNavigation("/perfil");
+          }}
           className="flex items-center gap-2.5 rounded-2xl p-2 transition-colors hover:bg-secondary/60"
         >
           <Avatar className="size-8">
-            {avatarUrl ? <AvatarImage src={avatarUrl} alt={displayName} /> : null}
+            {avatarUrl ? (
+              <AvatarImage src={avatarUrl} alt={displayName} />
+            ) : null}
             <AvatarFallback>
               {displayName.slice(0, 1).toUpperCase()}
             </AvatarFallback>

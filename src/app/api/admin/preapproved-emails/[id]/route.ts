@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { requirePlatformAdmin } from "@/lib/security/access";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -30,6 +31,8 @@ export async function DELETE(
       404
     );
   }
+
+  revalidatePath("/admin/aprovacoes");
 
   return NextResponse.json({ deleted: true });
 }

@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, RefreshCw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { clearBibleChapterMemoryCache } from "@/lib/bible/client-cache";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -21,10 +22,15 @@ export function ApprovalStatusClient({ isPending }: { isPending: boolean }) {
   }
 
   async function handleLogout() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.replace("/login");
-    router.refresh();
+    clearBibleChapterMemoryCache();
+    try {
+      await Promise.allSettled([
+        fetch("/api/auth/logout", { method: "POST" }),
+        createClient().auth.signOut(),
+      ]);
+    } finally {
+      window.location.assign("/login");
+    }
   }
 
   return (

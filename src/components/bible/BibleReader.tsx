@@ -22,6 +22,11 @@ import {
   normalizeTranslationCode,
   type BibleVerse,
 } from "@/lib/bible/types";
+import {
+  fetchBibleChapterCached,
+  getCachedBibleChapter,
+  prefetchBibleChapter,
+} from "@/lib/bible/client-cache";
 import { useReaderPreferences } from "@/hooks/use-reader-preferences";
 import { CheckinPublishModal } from "@/components/checkin/CheckinPublishModal";
 import { QuickCheckinModal } from "@/components/checkin/QuickCheckinModal";
@@ -67,50 +72,88 @@ export function BibleReader({
   const [translation, setTranslation] = React.useState(() =>
     normalizeTranslationCode(initialTranslation)
   );
-  const [verses, setVerses] = React.useState<BibleVerse[]>([]);
-  const [loading, setLoading] = React.useState(true);
+  const [verses, setVerses] = React.useState<BibleVerse[]>(
+    () =>
+      getCachedBibleChapter(
+        normalizeTranslationCode(initialTranslation),
+        bookNumber,
+        chapterNumber
+      ) ?? []
+  );
+  const [loading, setLoading] = React.useState(
+    () =>
+      getCachedBibleChapter(
+        normalizeTranslationCode(initialTranslation),
+        bookNumber,
+        chapterNumber
+      ) === null
+  );
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [selectedVerses, setSelectedVerses] = React.useState<number[]>([]);
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [publishOpen, setPublishOpen] = React.useState(false);
   const [physicalOpen, setPhysicalOpen] = React.useState(false);
+  const requestSeqRef = React.useRef(0);
 
-  const loadChapter = React.useCallback(async () => {
-    setLoading(true);
-    setErrorMsg(null);
-    setSelectedVerses([]);
+  const loadChapter = React.useCallback(
+    async (forceRefresh = false) => {
+      const seq = ++requestSeqRef.current;
+      setErrorMsg(null);
+      setSelectedVerses([]);
 
-    try {
-      const res = await fetch(
-        `/api/bible/chapters/${encodeURIComponent(
-          translation
-        )}/${bookNumber}/${chapterNumber}`
-      );
-      const data = await res.json();
-
-      if (!res.ok) {
-        setErrorMsg(
-          data.error?.message ||
-            "Não foi possível carregar este capítulo no momento."
+      if (!forceRefresh) {
+        const cached = getCachedBibleChapter(
+          translation,
+          bookNumber,
+          chapterNumber
         );
-        setVerses([]);
-        return;
+        if (cached) {
+          setVerses(cached);
+          setLoading(false);
+          return;
+        }
       }
 
-      setVerses(data.verses ?? []);
-    } catch {
-      setErrorMsg(
-        "Sem conexão com o provedor da Bíblia. Você pode tentar novamente ou registrar sua leitura física."
-      );
-      setVerses([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [translation, bookNumber, chapterNumber]);
+      setLoading(true);
+
+      try {
+        const loadedVerses = await fetchBibleChapterCached(
+          translation,
+          bookNumber,
+          chapterNumber
+        );
+        if (requestSeqRef.current !== seq) return;
+        setVerses(loadedVerses);
+      } catch (err) {
+        if (requestSeqRef.current !== seq) return;
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : "Sem conexão com o provedor da Bíblia. Você pode tentar novamente ou registrar sua leitura física.";
+        setErrorMsg(message);
+        setVerses([]);
+      } finally {
+        if (requestSeqRef.current === seq) {
+          setLoading(false);
+        }
+      }
+    },
+    [translation, bookNumber, chapterNumber]
+  );
 
   React.useEffect(() => {
-    loadChapter();
+    void loadChapter(false);
   }, [loadChapter]);
+
+  // Gently prefetch the next chapter behind /api/bible/chapters/... once current chapter is ready
+  React.useEffect(() => {
+    if (loading || errorMsg || !adjacent.next) return;
+    const nextRef = adjacent.next;
+    const timer = setTimeout(() => {
+      prefetchBibleChapter(translation, nextRef.book, nextRef.chapter);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [loading, errorMsg, adjacent.next, translation]);
 
   function toggleVerse(verseNum: number) {
     setSelectedVerses((prev) =>
@@ -256,7 +299,11 @@ export function BibleReader({
               <p className="text-sm text-muted-foreground">{errorMsg}</p>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
-              <Button type="button" variant="outline" onClick={loadChapter}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void loadChapter(true)}
+              >
                 <RefreshCw className="size-4" />
                 Tentar novamente
               </Button>

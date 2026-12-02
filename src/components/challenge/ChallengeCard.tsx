@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Calendar, ChevronRight, Flame, Trophy } from "lucide-react";
-import type { ChallengeRow } from "@/lib/supabase/database.types";
+import type { ChallengeType, ScoringMode } from "@/lib/supabase/database.types";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -9,6 +9,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+
+export interface ChallengeSummaryItem {
+  id: string;
+  title: string;
+  description: string | null;
+  challenge_type: ChallengeType;
+  scoring_mode: ScoringMode;
+  daily_min_chapters: number;
+  start_date: string;
+  end_date: string;
+  timezone: string;
+  created_at: string;
+  role: string;
+  status: "upcoming" | "active" | "ended";
+}
 
 export const CHALLENGE_TYPE_LABELS: Record<string, string> = {
   free_consistency: "Constância diária",
@@ -27,7 +42,17 @@ export const SCORING_MODE_LABELS: Record<string, string> = {
 };
 
 interface ChallengeCardProps {
-  challenge: ChallengeRow & {
+  challenge: Pick<
+    ChallengeSummaryItem,
+    | "id"
+    | "title"
+    | "description"
+    | "challenge_type"
+    | "scoring_mode"
+    | "daily_min_chapters"
+    | "start_date"
+    | "end_date"
+  > & {
     role?: string;
     status?: "upcoming" | "active" | "ended";
   };

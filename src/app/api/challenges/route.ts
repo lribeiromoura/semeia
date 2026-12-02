@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requireApprovedUser } from "@/lib/security/access";
@@ -131,6 +132,10 @@ export async function POST(request: Request) {
         400
       );
     }
+
+    revalidatePath("/");
+    revalidatePath("/desafios");
+    revalidatePath(`/desafios/${challengeId}`);
 
     return NextResponse.json({ challenge: created }, { status: 201 });
   } catch (error) {

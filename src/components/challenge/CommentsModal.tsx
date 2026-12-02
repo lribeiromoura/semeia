@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -30,6 +31,7 @@ export function CommentsModal({
   onClose,
   onCountChange,
 }: CommentsModalProps) {
+  const router = useRouter();
   const [comments, setComments] = React.useState<CommentItem[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [content, setContent] = React.useState("");
@@ -76,6 +78,7 @@ export function CommentsModal({
       setComments((prev) => [...prev, data.comment]);
       setContent("");
       onCountChange?.(checkinId, 1);
+      router.refresh();
     } finally {
       setSending(false);
     }
@@ -95,6 +98,7 @@ export function CommentsModal({
     }
     setComments((prev) => prev.filter((c) => c.id !== commentId));
     onCountChange?.(checkinId, -1);
+    router.refresh();
   }
 
   return (

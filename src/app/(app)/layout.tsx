@@ -1,57 +1,52 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { getAccountAccess } from "@/lib/security/access";
+import {
+  getRequestAuth,
+  getRequestProfile,
+  getRequestSupabase,
+} from "@/lib/server/request-context";
 import { createSignedUrlsMap } from "@/lib/supabase/storage";
 import { normalizeTranslationCode } from "@/lib/bible/types";
 import { AppShell } from "@/components/layout/AppShell";
-
-export const dynamic = "force-dynamic";
 
 export default async function AuthenticatedAppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [auth, profile] = await Promise.all([
+    getRequestAuth(),
+    getRequestProfile(),
+  ]);
 
-  if (!user) {
+  if (!auth) {
     redirect("/login");
   }
 
-  const access = await getAccountAccess(supabase, user);
-  if (!access || access.approval_status !== "approved") {
+  if (auth.approvalStatus !== "approved") {
     redirect("/aguardando-aprovacao");
   }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select(
-      "display_name, avatar_path, preferred_translation, onboarding_completed"
-    )
-    .eq("id", user.id)
-    .maybeSingle();
 
   if (!profile?.onboarding_completed) {
     redirect("/onboarding");
   }
 
-  const avatarMap = await createSignedUrlsMap(supabase, "avatars", [
-    profile.avatar_path,
-  ]);
+  let avatarUrl: string | null = null;
+  if (profile.avatar_path) {
+    const supabase = await getRequestSupabase();
+    const avatarMap = await createSignedUrlsMap(supabase, "avatars", [
+      profile.avatar_path,
+    ]);
+    avatarUrl = avatarMap.get(profile.avatar_path) ?? null;
+  }
 
   return (
     <AppShell
       displayName={profile.display_name || "Participante"}
-      avatarUrl={
-        profile.avatar_path ? avatarMap.get(profile.avatar_path) ?? null : null
-      }
+      avatarUrl={avatarUrl}
       preferredTranslation={normalizeTranslationCode(
         profile.preferred_translation
       )}
-      isPlatformAdmin={access.is_platform_admin}
+      isPlatformAdmin={auth.isPlatformAdmin}
     >
       {children}
     </AppShell>

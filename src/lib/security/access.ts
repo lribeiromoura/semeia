@@ -99,24 +99,37 @@ export async function syncPlatformAdminFromEnv(
 }
 
 /**
- * Loads the current user's account_access record (synchronizing PLATFORM_ADMIN_EMAILS if configured).
+ * Loads the current user's account_access record via RLS first,
+ * falling back to service-role synchronization only if the record is missing
+ * or an env-configured platform admin still needs promotion/approval sync.
  */
 export async function getAccountAccess(
   supabase: SupabaseClient,
   user: Pick<User, "id" | "email">
 ): Promise<AccountAccessRow | null> {
-  if (hasAdminClientConfig()) {
-    const synced = await syncPlatformAdminFromEnv(user);
-    if (synced) return synced;
-  }
-
   const { data } = await supabase
     .from("account_access")
     .select("*")
     .eq("user_id", user.id)
     .maybeSingle();
 
-  return (data as AccountAccessRow | null) ?? null;
+  const row = (data as AccountAccessRow | null) ?? null;
+  const shouldBeAdmin = isConfiguredPlatformAdminEmail(user.email);
+
+  if (
+    row &&
+    (!shouldBeAdmin ||
+      (row.is_platform_admin && row.approval_status === "approved"))
+  ) {
+    return row;
+  }
+
+  if (hasAdminClientConfig()) {
+    const synced = await syncPlatformAdminFromEnv(user);
+    if (synced) return synced;
+  }
+
+  return row;
 }
 
 export type ApprovedGuardResult =
