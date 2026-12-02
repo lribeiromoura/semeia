@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireApprovedUser } from "@/lib/security/access";
 import { apiError } from "@/lib/api/responses";
+import { isValidUuid } from "@/lib/domain/validators";
 import { createSignedUrlsMap } from "@/lib/supabase/storage";
 import type { ReactionType } from "@/lib/supabase/database.types";
 
@@ -8,19 +9,47 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await requireApprovedUser("Faça login para ver o feed.");
+  if (!auth.ok) return auth.response;
 
-  if (!user) {
-    return apiError("UNAUTHORIZED", "Faça login para ver o feed.", 401);
+  const { supabase, user } = auth;
+  const { id } = await context.params;
+
+  if (!isValidUuid(id)) {
+    return apiError("INVALID_ID", "Identificador de desafio inválido.", 400);
   }
 
-  const { id } = await context.params;
+  // Verify membership explicitly so non-members receive 404 instead of empty 200
+  const { data: membership } = await supabase
+    .from("challenge_members")
+    .select("challenge_id")
+    .eq("challenge_id", id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!membership) {
+    return apiError(
+      "NOT_FOUND",
+      "Desafio não encontrado ou acesso restrito a membros.",
+      404
+    );
+  }
+
   const { searchParams } = new URL(request.url);
-  const cursor = searchParams.get("cursor");
-  const limit = Math.min(Math.max(Number(searchParams.get("limit") ?? 20), 1), 50);
+  const cursorRaw = searchParams.get("cursor");
+  const parsedLimit = Number(searchParams.get("limit") ?? 20);
+  const limit = Number.isFinite(parsedLimit)
+    ? Math.min(Math.max(Math.trunc(parsedLimit), 1), 50)
+    : 20;
+
+  let cursor: string | null = null;
+  if (cursorRaw) {
+    const cursorDate = new Date(cursorRaw);
+    if (Number.isNaN(cursorDate.getTime())) {
+      return apiError("INVALID_CURSOR", "Cursor de paginação inválido.", 400);
+    }
+    cursor = cursorDate.toISOString();
+  }
 
   let query = supabase
     .from("challenge_checkins")
@@ -136,7 +165,7 @@ export async function GET(
       chapters: item.matched_chapters_json,
       chaptersCount: item.matched_chapters_count,
       source: log?.source ?? "in_app",
-      translationCode: log?.translation_code ?? "NVI",
+      translationCode: log?.translation_code ?? "NVT",
       highlightedVerseRef: item.highlighted_verse_ref,
       highlightedVerseText: item.highlighted_verse_text,
       reflection: item.reflection,

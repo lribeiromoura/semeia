@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAccountAccess } from "@/lib/security/access";
 import { sanitizeNextPath } from "@/lib/domain/validators";
 
 export async function GET(request: Request) {
@@ -23,6 +24,11 @@ export async function GET(request: Request) {
   } = await supabase.auth.getUser();
 
   if (user) {
+    const access = await getAccountAccess(supabase, user);
+    if (!access || access.approval_status !== "approved") {
+      return NextResponse.redirect(new URL("/aguardando-aprovacao", origin));
+    }
+
     const { data: profile } = await supabase
       .from("profiles")
       .select("onboarding_completed")

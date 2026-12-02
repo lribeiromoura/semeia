@@ -1,11 +1,13 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Lock, LogIn, Sparkles, Sprout, UserPlus } from "lucide-react";
+import { Lock, LogIn, ShieldCheck, Sparkles, Sprout, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { sanitizeNextPath } from "@/lib/domain/validators";
+import { isPasswordRecoveryEnabled } from "@/lib/security/privacy";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -14,29 +16,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-function mapAuthErrorMessage(raw: string): string {
+function mapSafeLoginError(raw: string): string {
   const lower = raw.toLowerCase();
-  if (lower.includes("invalid login credentials")) {
-    return "E-mail ou senha incorretos.";
-  }
-  if (lower.includes("user already registered")) {
-    return "Este e-mail já possui conta. Use a aba Entrar.";
-  }
-  if (lower.includes("email not confirmed")) {
-    return "Confirme seu e-mail antes de entrar (ou desative 'Confirm email' no Supabase Auth).";
-  }
-  if (lower.includes("password should be at least")) {
-    return "A senha deve ter pelo menos 6 caracteres.";
-  }
   if (lower.includes("rate limit")) {
     return "Muitas tentativas em sequência. Aguarde um instante e tente novamente.";
   }
-  return raw || "Não foi possível autenticar. Tente novamente.";
+  if (lower.includes("email not confirmed")) {
+    return "Confirme seu e-mail para concluir o acesso.";
+  }
+  return "E-mail ou senha incorretos.";
 }
 
 function LoginForm() {
@@ -44,20 +38,38 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const nextPath = sanitizeNextPath(searchParams.get("next"));
   const authError = searchParams.get("error");
+  const recoveryEnabled = isPasswordRecoveryEnabled();
 
   const [mode, setMode] = React.useState<"login" | "signup">("login");
+  const [displayName, setDisplayName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
+  const [acceptPrivacy, setAcceptPrivacy] = React.useState(false);
+  const [showRecoveryHint, setShowRecoveryHint] = React.useState(false);
+  const [sendingReset, setSendingReset] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
 
   async function redirectAfterAuth(userId: string) {
     const supabase = createClient();
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("onboarding_completed")
-      .eq("id", userId)
-      .maybeSingle();
+    const [{ data: access }, { data: profile }] = await Promise.all([
+      supabase
+        .from("account_access")
+        .select("approval_status")
+        .eq("user_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("profiles")
+        .select("onboarding_completed")
+        .eq("id", userId)
+        .maybeSingle(),
+    ]);
+
+    if (access && access.approval_status !== "approved") {
+      router.replace("/aguardando-aprovacao");
+      router.refresh();
+      return;
+    }
 
     if (!profile?.onboarding_completed) {
       const target =
@@ -90,14 +102,14 @@ function LoginForm() {
       });
 
       if (error || !data.user) {
-        toast.error(mapAuthErrorMessage(error?.message ?? ""));
+        toast.error(mapSafeLoginError(error?.message ?? ""));
         return;
       }
 
       toast.success("Bem-vindo de volta!");
       await redirectAfterAuth(data.user.id);
     } catch {
-      toast.error("Erro inesperado ao entrar.");
+      toast.error("Não foi possível entrar no momento. Tente novamente.");
     } finally {
       setLoading(false);
     }
@@ -105,48 +117,106 @@ function LoginForm() {
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
-    const trimmedEmail = email.trim();
+    const trimmedName = displayName.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+
+    if (trimmedName.length < 2) {
+      toast.error("Informe seu nome (mínimo 2 caracteres).");
+      return;
+    }
     if (!trimmedEmail) {
       toast.error("Informe um e-mail válido.");
       return;
     }
-    if (password.length < 6) {
-      toast.error("A senha deve ter pelo menos 6 caracteres.");
+    if (password.length < 8) {
+      toast.error("A senha deve ter pelo menos 8 caracteres.");
       return;
     }
     if (password !== confirmPassword) {
       toast.error("As senhas não coincidem.");
       return;
     }
+    if (!acceptPrivacy) {
+      toast.error(
+        "Aceite a Política de Privacidade para concluir seu cadastro."
+      );
+      return;
+    }
 
     setLoading(true);
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase.auth.signUp({
-        email: trimmedEmail,
-        password,
+      const res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: trimmedName,
+          email: trimmedEmail,
+          password,
+          acceptPrivacy: true,
+        }),
       });
 
-      if (error) {
-        toast.error(mapAuthErrorMessage(error.message));
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(
+          data.error?.message ||
+            "Não foi possível concluir o cadastro. Verifique seus dados."
+        );
         return;
       }
 
-      if (data.session && data.user) {
-        toast.success("Conta criada com sucesso!");
-        await redirectAfterAuth(data.user.id);
+      if (data.hasSession) {
+        if (data.approvalStatus === "approved") {
+          toast.success("Conta criada e liberada!");
+          const target =
+            nextPath && nextPath !== "/"
+              ? `/onboarding?next=${encodeURIComponent(nextPath)}`
+              : "/onboarding";
+          router.replace(target);
+          router.refresh();
+          return;
+        }
+
+        toast.info("Cadastro recebido! Aguarde a aprovação do administrador.");
+        router.replace("/aguardando-aprovacao");
+        router.refresh();
         return;
       }
 
-      // Fallback caso "Confirm email" ainda esteja ligado no Supabase
       toast.info(
-        "Conta criada! Confira seu e-mail para confirmar o cadastro e depois faça login."
+        "Cadastro recebido! Confira seu e-mail se solicitado e entre pela aba Entrar."
       );
       setMode("login");
     } catch {
       toast.error("Erro inesperado ao criar conta.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handlePasswordRecovery() {
+    if (!recoveryEnabled) {
+      setShowRecoveryHint((prev) => !prev);
+      return;
+    }
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      toast.error("Informe seu e-mail acima para recuperar a senha.");
+      return;
+    }
+    setSendingReset(true);
+    try {
+      const supabase = createClient();
+      await supabase.auth.resetPasswordForEmail(trimmedEmail, {
+        redirectTo: `${window.location.origin}/auth/callback?next=/perfil`,
+      });
+      toast.success(
+        "Se o e-mail estiver cadastrado, enviaremos instruções de redefinição."
+      );
+    } catch {
+      toast.error("Não foi possível solicitar a recuperação agora.");
+    } finally {
+      setSendingReset(false);
     }
   }
 
@@ -171,8 +241,8 @@ function LoginForm() {
             </CardTitle>
             <CardDescription>
               {nextPath.startsWith("/invite/")
-                ? "Entre ou crie sua conta para confirmar sua participação no desafio."
-                : "Acesse com seu e-mail e senha em poucos segundos."}
+                ? "Entre ou crie sua conta para visualizar e aceitar o convite do desafio."
+                : "Comunidade privada entre amigos. Acesse com seu e-mail e senha."}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -209,19 +279,36 @@ function LoginForm() {
                   </Field>
 
                   <Field>
-                    <FieldLabel htmlFor="login-password">Senha</FieldLabel>
+                    <div className="flex items-center justify-between">
+                      <FieldLabel htmlFor="login-password">Senha</FieldLabel>
+                      <button
+                        type="button"
+                        onClick={handlePasswordRecovery}
+                        disabled={sendingReset}
+                        className="text-xs font-medium text-primary hover:underline underline-offset-4"
+                      >
+                        {sendingReset ? "Enviando..." : "Esqueci minha senha"}
+                      </button>
+                    </div>
                     <Input
                       id="login-password"
                       type="password"
                       autoComplete="current-password"
                       required
-                      minLength={6}
+                      minLength={8}
                       placeholder="Sua senha"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       disabled={loading}
                     />
                   </Field>
+
+                  {showRecoveryHint && !recoveryEnabled ? (
+                    <div className="rounded-2xl bg-secondary/60 px-3.5 py-2.5 text-xs text-muted-foreground leading-relaxed">
+                      Esqueceu sua senha? Peça ajuda ao administrador do Semeia
+                      para redefinir seu acesso com segurança.
+                    </div>
+                  ) : null}
 
                   <Button
                     type="submit"
@@ -247,6 +334,26 @@ function LoginForm() {
               <TabsContent value="signup" className="mt-4">
                 <form onSubmit={handleSignup} className="space-y-4">
                   <Field>
+                    <FieldLabel htmlFor="signup-name">Seu nome</FieldLabel>
+                    <Input
+                      id="signup-name"
+                      type="text"
+                      autoComplete="name"
+                      required
+                      minLength={2}
+                      maxLength={80}
+                      placeholder="Ex.: Ana Silva"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      disabled={loading}
+                    />
+                    <FieldDescription>
+                      Usado para identificação na aprovação do seu acesso e nos
+                      desafios.
+                    </FieldDescription>
+                  </Field>
+
+                  <Field>
                     <FieldLabel htmlFor="signup-email">E-mail</FieldLabel>
                     <Input
                       id="signup-email"
@@ -267,8 +374,8 @@ function LoginForm() {
                       type="password"
                       autoComplete="new-password"
                       required
-                      minLength={6}
-                      placeholder="Mínimo 6 caracteres"
+                      minLength={8}
+                      placeholder="Mínimo 8 caracteres"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       disabled={loading}
@@ -284,7 +391,7 @@ function LoginForm() {
                       type="password"
                       autoComplete="new-password"
                       required
-                      minLength={6}
+                      minLength={8}
                       placeholder="Digite a senha novamente"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
@@ -292,15 +399,37 @@ function LoginForm() {
                     />
                     <FieldDescription className="flex items-center gap-1">
                       <Lock className="size-3" />
-                      Sua senha é protegida pelo Supabase Auth.
+                      Use pelo menos 8 caracteres para proteger sua conta.
                     </FieldDescription>
                   </Field>
+
+                  <label className="flex items-start gap-2.5 rounded-2xl border border-border/80 bg-secondary/30 p-3 text-xs leading-relaxed text-muted-foreground cursor-pointer">
+                    <Checkbox
+                      checked={acceptPrivacy}
+                      onCheckedChange={(checked) =>
+                        setAcceptPrivacy(Boolean(checked))
+                      }
+                      className="mt-0.5"
+                    />
+                    <span>
+                      Li e concordo com a{" "}
+                      <Link
+                        href="/privacidade"
+                        className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+                      >
+                        Política de Privacidade (LGPD)
+                      </Link>
+                      , autorizando de forma expressa o tratamento dos meus
+                      dados pessoais e das minhas leituras/reflexões bíblicas
+                      exclusivamente para os desafios privados do Semeia.
+                    </span>
+                  </label>
 
                   <Button
                     type="submit"
                     size="lg"
                     className="w-full"
-                    disabled={loading}
+                    disabled={loading || !acceptPrivacy}
                   >
                     {loading ? (
                       <>
@@ -310,7 +439,7 @@ function LoginForm() {
                     ) : (
                       <>
                         <UserPlus className="size-4" />
-                        Criar conta e entrar
+                        Criar conta
                       </>
                     )}
                   </Button>
@@ -320,10 +449,19 @@ function LoginForm() {
           </CardContent>
         </Card>
 
-        <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-          <Sparkles className="size-3.5 text-streak" />
-          Experiência mobile-first PWA · Leitor bíblico integrado
-        </p>
+        <div className="flex flex-col items-center gap-2 text-xs text-muted-foreground">
+          <p className="flex items-center justify-center gap-1.5">
+            <Sparkles className="size-3.5 text-streak" />
+            Experiência mobile-first PWA · Leitor bíblico integrado
+          </p>
+          <Link
+            href="/privacidade"
+            className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
+          >
+            <ShieldCheck className="size-3.5" />
+            Política de Privacidade e LGPD
+          </Link>
+        </div>
       </div>
     </div>
   );

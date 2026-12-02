@@ -3,23 +3,20 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CheckCircle2, LogIn } from "lucide-react";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
 interface InviteJoinClientProps {
   code: string;
   challengeId: string;
-  isAuthenticated: boolean;
   alreadyMember: boolean;
 }
 
 export function InviteJoinClient({
   code,
   challengeId,
-  isAuthenticated,
   alreadyMember,
 }: InviteJoinClientProps) {
   const router = useRouter();
@@ -44,35 +41,25 @@ export function InviteJoinClient({
     );
   }
 
-  if (!isAuthenticated) {
-    return (
-      <Button
-        size="lg"
-        className="w-full"
-        render={<Link href={`/login?next=${encodeURIComponent(`/invite/${code}`)}`} />}
-      >
-        <LogIn className="size-4" />
-        Entrar ou criar conta para aceitar
-      </Button>
-    );
-  }
-
   async function handleJoin() {
     setJoining(true);
     try {
-      const supabase = createClient();
-      const { data: joinedId, error } = await supabase.rpc(
-        "join_challenge_by_invite",
-        { p_invite_code: code }
-      );
+      const res = await fetch("/api/invites/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
 
-      if (error || !joinedId) {
-        toast.error(error?.message || "Não foi possível entrar no desafio.");
+      const data = await res.json();
+      if (!res.ok || !data.challengeId) {
+        toast.error(
+          data.error?.message || "Não foi possível entrar no desafio."
+        );
         return;
       }
 
       toast.success("Você entrou no desafio! Boa leitura!");
-      router.push(`/desafios/${joinedId}`);
+      router.push(`/desafios/${data.challengeId}`);
       router.refresh();
     } catch {
       toast.error("Erro inesperado ao confirmar entrada.");

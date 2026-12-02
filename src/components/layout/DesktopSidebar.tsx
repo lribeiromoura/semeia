@@ -2,7 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Home, Plus, Sprout, Trophy, User } from "lucide-react";
+import {
+  BookOpen,
+  Home,
+  Plus,
+  ShieldCheck,
+  Sprout,
+  Trophy,
+  User,
+} from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -12,6 +20,7 @@ interface DesktopSidebarProps {
   displayName: string;
   avatarUrl: string | null;
   preferredTranslation: string;
+  isPlatformAdmin?: boolean;
   onQuickCheckin: () => void;
 }
 
@@ -31,6 +40,7 @@ export function DesktopSidebar({
   displayName,
   avatarUrl,
   preferredTranslation,
+  isPlatformAdmin = false,
   onQuickCheckin,
 }: DesktopSidebarProps) {
   const pathname = usePathname();
@@ -79,6 +89,19 @@ export function DesktopSidebar({
             </Link>
           );
         })}
+        {isPlatformAdmin ? (
+          <Link
+            href="/admin/aprovacoes"
+            className={`flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
+              isRouteActive(pathname, "/admin/aprovacoes")
+                ? "bg-accent text-accent-foreground"
+                : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+            }`}
+          >
+            <ShieldCheck className="size-4" />
+            Aprovações
+          </Link>
+        ) : null}
       </nav>
 
       <div className="space-y-3 pt-4">

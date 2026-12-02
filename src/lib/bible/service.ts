@@ -2,10 +2,12 @@ import { getBookByNumber, isValidChapterRef } from "./catalog";
 import { getActiveBibleProvider } from "./providers/fallback";
 import {
   BibleProviderError,
+  isAllowedTranslationCode,
   normalizeTranslationCode,
   type BibleTranslation,
   type BibleVerse,
 } from "./types";
+import { createAdminClient, hasAdminClientConfig } from "@/lib/supabase/admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export interface ChapterResponseDTO {
@@ -44,6 +46,14 @@ export async function getBibleChapterWithCache(params: {
   const { supabase, bookNumber, chapter } = params;
   const translation = normalizeTranslationCode(params.translation);
 
+  if (!isAllowedTranslationCode(translation)) {
+    throw new BibleProviderError(
+      "INVALID_TRANSLATION",
+      "Tradução bíblica não suportada. Escolha uma tradução disponível no aplicativo.",
+      400
+    );
+  }
+
   const book = getBookByNumber(bookNumber);
   if (!book || !isValidChapterRef({ book: bookNumber, chapter })) {
     throw new BibleProviderError(
@@ -55,7 +65,7 @@ export async function getBibleChapterWithCache(params: {
 
   const provider = getActiveBibleProvider();
 
-  // 1. Check PostgreSQL bible_chapter_cache first
+  // 1. Check PostgreSQL bible_chapter_cache first (read-only via RLS for approved users)
   const { data: cachedRow } = await supabase
     .from("bible_chapter_cache")
     .select("verses_json")
@@ -79,14 +89,25 @@ export async function getBibleChapterWithCache(params: {
   // 2. Cache miss: fetch from active BibleProvider adapter
   const fetched = await provider.getChapter(translation, bookNumber, chapter);
 
-  // 3. Persist to bible_chapter_cache via SECURITY DEFINER RPC (best-effort)
-  await supabase.rpc("upsert_bible_chapter_cache", {
-    p_provider: fetched.provider,
-    p_translation_code: fetched.translation,
-    p_book_number: bookNumber,
-    p_chapter_number: chapter,
-    p_verses_json: fetched.verses,
-  });
+  // 3. Persist to bible_chapter_cache strictly via server-only service_role client
+  if (hasAdminClientConfig()) {
+    try {
+      const admin = createAdminClient();
+      await admin.from("bible_chapter_cache").upsert(
+        {
+          provider: fetched.provider,
+          translation_code: fetched.translation.toUpperCase(),
+          book_number: bookNumber,
+          chapter_number: chapter,
+          verses_json: fetched.verses,
+          fetched_at: new Date().toISOString(),
+        },
+        { onConflict: "provider,translation_code,book_number,chapter_number" }
+      );
+    } catch {
+      // Best-effort cache write; reading still succeeds even if cache persist fails
+    }
+  }
 
   return {
     provider: fetched.provider,

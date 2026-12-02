@@ -29,6 +29,7 @@ import { StreakBadges } from "./StreakBadges";
 interface ChallengeDetailLayoutProps {
   challenge: ChallengeRow;
   status: "upcoming" | "active" | "ended";
+  todayInChallengeTz: string;
   currentUserId: string;
   preferredTranslation: string;
   nextSuggestedChapter: ChapterRef | null;
@@ -45,6 +46,7 @@ interface ChallengeDetailLayoutProps {
 export function ChallengeDetailLayout({
   challenge,
   status,
+  todayInChallengeTz,
   currentUserId,
   preferredTranslation,
   nextSuggestedChapter,
@@ -248,6 +250,8 @@ export function ChallengeDetailLayout({
               initialItems={feedItems}
               initialNextCursor={feedNextCursor}
               challengeId={challenge.id}
+              currentUserId={currentUserId}
+              todayInChallengeTz={todayInChallengeTz}
             />
           </TabsContent>
 
@@ -275,6 +279,8 @@ export function ChallengeDetailLayout({
             initialItems={feedItems}
             initialNextCursor={feedNextCursor}
             challengeId={challenge.id}
+            currentUserId={currentUserId}
+            todayInChallengeTz={todayInChallengeTz}
           />
         </section>
 

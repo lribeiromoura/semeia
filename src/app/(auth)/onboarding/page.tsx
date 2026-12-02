@@ -37,6 +37,45 @@ function OnboardingForm() {
   const [avatarPreview, setAvatarPreview] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
+  React.useEffect(() => {
+    let active = true;
+    const supabase = createClient();
+
+    supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!active) return;
+      if (!user) {
+        router.replace("/login");
+        return;
+      }
+
+      const [{ data: access }, { data: profile }] = await Promise.all([
+        supabase
+          .from("account_access")
+          .select("approval_status")
+          .eq("user_id", user.id)
+          .maybeSingle(),
+        supabase
+          .from("profiles")
+          .select("display_name")
+          .eq("id", user.id)
+          .maybeSingle(),
+      ]);
+
+      if (!active) return;
+      if (access && access.approval_status !== "approved") {
+        router.replace("/aguardando-aprovacao");
+        return;
+      }
+      if (profile?.display_name) {
+        setDisplayName(profile.display_name);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -74,15 +113,20 @@ function OnboardingForm() {
 
       let avatarPath: string | null = null;
       if (avatarFile) {
-        const ext = avatarFile.name.split(".").pop()?.toLowerCase() || "webp";
-        const path = `${user.id}/avatar.${ext}`;
-        const { error: uploadErr } = await supabase.storage
-          .from("avatars")
-          .upload(path, avatarFile, { upsert: true });
-
-        if (!uploadErr) {
-          avatarPath = path;
+        const formData = new FormData();
+        formData.append("file", avatarFile);
+        const uploadRes = await fetch("/api/uploads/avatar", {
+          method: "POST",
+          body: formData,
+        });
+        const uploadData = await uploadRes.json();
+        if (!uploadRes.ok || !uploadData.path) {
+          toast.error(
+            uploadData.error?.message || "Não foi possível enviar sua foto."
+          );
+          return;
         }
+        avatarPath = uploadData.path as string;
       }
 
       const { error } = await supabase
@@ -96,7 +140,7 @@ function OnboardingForm() {
         .eq("id", user.id);
 
       if (error) {
-        toast.error(error.message || "Não foi possível salvar seu perfil.");
+        toast.error("Não foi possível salvar seu perfil. Tente novamente.");
         return;
       }
 

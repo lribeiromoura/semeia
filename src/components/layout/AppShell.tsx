@@ -13,6 +13,7 @@ interface AppShellProps {
   displayName: string;
   avatarUrl: string | null;
   preferredTranslation: string;
+  isPlatformAdmin?: boolean;
   children: React.ReactNode;
 }
 
@@ -20,6 +21,7 @@ export function AppShell({
   displayName,
   avatarUrl,
   preferredTranslation,
+  isPlatformAdmin = false,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -35,6 +37,7 @@ export function AppShell({
         displayName={displayName}
         avatarUrl={avatarUrl}
         preferredTranslation={preferredTranslation}
+        isPlatformAdmin={isPlatformAdmin}
         onQuickCheckin={() => setQuickOpen(true)}
       />
 

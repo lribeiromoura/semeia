@@ -1,19 +1,19 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { apiError, handleZodError } from "@/lib/api/responses";
-import { createChallengeSchema } from "@/lib/domain/validators";
-import { getCivilDateInTimezone, getChallengeStatus } from "@/lib/domain/timezone";
 import { ZodError } from "zod";
+import { requireApprovedUser } from "@/lib/security/access";
+import { consumeRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { apiError, handleZodError, rateLimitError } from "@/lib/api/responses";
+import { createChallengeSchema } from "@/lib/domain/validators";
+import {
+  getChallengeStatus,
+  getCivilDateInTimezone,
+} from "@/lib/domain/timezone";
 
 export async function GET() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await requireApprovedUser("Faça login para ver seus desafios.");
+  if (!auth.ok) return auth.response;
 
-  if (!user) {
-    return apiError("UNAUTHORIZED", "Faça login para ver seus desafios.", 401);
-  }
+  const { supabase, user } = auth;
 
   const { data: memberships, error: memError } = await supabase
     .from("challenge_members")
@@ -57,13 +57,18 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await requireApprovedUser("Faça login para criar um desafio.");
+  if (!auth.ok) return auth.response;
 
-  if (!user) {
-    return apiError("UNAUTHORIZED", "Faça login para criar um desafio.", 401);
+  const { supabase, user } = auth;
+
+  const rl = await consumeRateLimit(
+    "challenges_create",
+    user.id,
+    RATE_LIMITS.challengesCreate
+  );
+  if (!rl.allowed) {
+    return rateLimitError(rl.retryAfterSeconds);
   }
 
   try {
@@ -108,7 +113,7 @@ export async function POST(request: Request) {
     if (insertError) {
       return apiError(
         "CREATE_CHALLENGE_FAILED",
-        insertError.message ?? "Não foi possível criar o desafio.",
+        "Não foi possível criar o desafio. Verifique as regras informadas.",
         400
       );
     }
@@ -122,7 +127,7 @@ export async function POST(request: Request) {
     if (fetchError || !created) {
       return apiError(
         "CREATE_CHALLENGE_FAILED",
-        fetchError?.message ?? "Desafio criado, mas não foi possível carregá-lo.",
+        "Desafio criado, mas não foi possível carregá-lo.",
         400
       );
     }

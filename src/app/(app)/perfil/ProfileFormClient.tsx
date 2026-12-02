@@ -1,9 +1,18 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { LogOut, Moon, Monitor, Sun, Upload } from "lucide-react";
+import {
+  KeyRound,
+  LogOut,
+  Monitor,
+  Moon,
+  ShieldCheck,
+  Sun,
+  Upload,
+} from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -19,7 +28,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -35,12 +44,14 @@ interface ProfileFormClientProps {
   profile: ProfileRow;
   email: string;
   initialAvatarUrl: string | null;
+  isPlatformAdmin?: boolean;
 }
 
 export function ProfileFormClient({
   profile,
   email,
   initialAvatarUrl,
+  isPlatformAdmin = false,
 }: ProfileFormClientProps) {
   const router = useRouter();
   const { setTheme } = useTheme();
@@ -57,6 +68,12 @@ export function ProfileFormClient({
   );
   const [avatarFile, setAvatarFile] = React.useState<File | null>(null);
   const [saving, setSaving] = React.useState(false);
+
+  // Change password state
+  const [currentPassword, setCurrentPassword] = React.useState("");
+  const [newPassword, setNewPassword] = React.useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = React.useState("");
+  const [updatingPassword, setUpdatingPassword] = React.useState(false);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -97,17 +114,21 @@ export function ProfileFormClient({
       let avatarPath = profile.avatar_path;
 
       if (avatarFile) {
-        const ext = avatarFile.name.split(".").pop()?.toLowerCase() || "webp";
-        const path = `${profile.id}/avatar.${ext}`;
-        const { error: uploadError } = await supabase.storage
-          .from("avatars")
-          .upload(path, avatarFile, { upsert: true });
+        const formData = new FormData();
+        formData.append("file", avatarFile);
+        const uploadRes = await fetch("/api/uploads/avatar", {
+          method: "POST",
+          body: formData,
+        });
+        const uploadData = await uploadRes.json();
 
-        if (uploadError) {
-          toast.error("Erro ao enviar a foto de perfil.");
+        if (!uploadRes.ok || !uploadData.path) {
+          toast.error(
+            uploadData.error?.message || "Erro ao enviar a foto de perfil."
+          );
           return;
         }
-        avatarPath = path;
+        avatarPath = uploadData.path as string;
       }
 
       const { error } = await supabase
@@ -122,15 +143,60 @@ export function ProfileFormClient({
         .eq("id", profile.id);
 
       if (error) {
-        toast.error(error.message || "Erro ao atualizar perfil.");
+        toast.error("Não foi possível atualizar seu perfil. Tente novamente.");
         return;
       }
 
+      setAvatarFile(null);
       setTheme(themePref);
       toast.success("Preferências salvas!");
       router.refresh();
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!currentPassword) {
+      toast.error("Informe sua senha atual.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      toast.error("A nova senha deve ter pelo menos 8 caracteres.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      toast.error("A confirmação da nova senha não coincide.");
+      return;
+    }
+
+    setUpdatingPassword(true);
+    try {
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(
+          data.error?.message || "Não foi possível alterar sua senha."
+        );
+        return;
+      }
+
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      toast.success("Senha atualizada com sucesso!");
+    } catch {
+      toast.error("Erro inesperado ao atualizar senha.");
+    } finally {
+      setUpdatingPassword(false);
     }
   }
 
@@ -143,10 +209,38 @@ export function ProfileFormClient({
 
   return (
     <div className="space-y-6">
+      {isPlatformAdmin ? (
+        <Card className="border-primary/30 bg-accent/25">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ShieldCheck className="size-4 text-primary" />
+              Administração da plataforma
+            </CardTitle>
+            <CardDescription>
+              Aprove novos cadastros, gerencie amigos pré-autorizados e controle
+              o acesso ao Semeia.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button
+              variant="default"
+              className="w-full sm:w-auto"
+              render={<Link href="/admin/aprovacoes" />}
+            >
+              <ShieldCheck className="size-4" />
+              Abrir painel de aprovações
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Card>
         <CardHeader>
           <CardTitle>Dados pessoais</CardTitle>
-          <CardDescription>{email}</CardDescription>
+          <CardDescription>
+            {email} · Seu e-mail nunca é exibido para outros participantes dos
+            desafios.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSave} className="space-y-5">
@@ -224,6 +318,79 @@ export function ProfileFormClient({
 
       <Card>
         <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <KeyRound className="size-4 text-primary" />
+            Segurança da conta
+          </CardTitle>
+          <CardDescription>
+            Atualize sua senha periodicamente. Use pelo menos 8 caracteres.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleChangePassword} className="space-y-4">
+            <Field>
+              <FieldLabel htmlFor="current-password">Senha atual</FieldLabel>
+              <Input
+                id="current-password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                disabled={updatingPassword}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="new-password">Nova senha</FieldLabel>
+              <Input
+                id="new-password"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={8}
+                placeholder="Mínimo 8 caracteres"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                disabled={updatingPassword}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="confirm-new-password">
+                Confirmar nova senha
+              </FieldLabel>
+              <Input
+                id="confirm-new-password"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={8}
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                disabled={updatingPassword}
+              />
+              <FieldDescription>
+                A nova senha deve ser diferente da senha atual.
+              </FieldDescription>
+            </Field>
+
+            <Button type="submit" variant="outline" disabled={updatingPassword}>
+              {updatingPassword ? (
+                <>
+                  <Spinner />
+                  Atualizando...
+                </>
+              ) : (
+                "Alterar senha"
+              )}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Aparência</CardTitle>
           <CardDescription>
             Paleta papel quente (claro) e carvão aconchegante (escuro).
@@ -250,6 +417,27 @@ export function ProfileFormClient({
               </Button>
             ))}
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ShieldCheck className="size-4 text-primary" />
+            Privacidade e LGPD
+          </CardTitle>
+          <CardDescription>
+            Saiba como protegemos seus dados pessoais, leituras bíblicas, fotos
+            e como exercer seus direitos previstos na LGPD.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button
+            variant="outline"
+            render={<Link href="/privacidade" />}
+          >
+            Ler Política de Privacidade
+          </Button>
         </CardContent>
       </Card>
 

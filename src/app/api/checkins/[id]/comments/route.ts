@@ -1,24 +1,24 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { apiError, handleZodError } from "@/lib/api/responses";
-import { createCommentSchema } from "@/lib/domain/validators";
-import { createSignedUrlsMap } from "@/lib/supabase/storage";
 import { ZodError } from "zod";
+import { requireApprovedUser } from "@/lib/security/access";
+import { consumeRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { apiError, handleZodError, rateLimitError } from "@/lib/api/responses";
+import { createCommentSchema, isValidUuid } from "@/lib/domain/validators";
+import { createSignedUrlsMap } from "@/lib/supabase/storage";
 
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await requireApprovedUser("Faça login para ver os comentários.");
+  if (!auth.ok) return auth.response;
 
-  if (!user) {
-    return apiError("UNAUTHORIZED", "Faça login para ver os comentários.", 401);
-  }
-
+  const { supabase, user } = auth;
   const { id: checkinId } = await context.params;
+
+  if (!isValidUuid(checkinId)) {
+    return apiError("INVALID_ID", "Identificador de check-in inválido.", 400);
+  }
 
   const { data: checkin } = await supabase
     .from("challenge_checkins")
@@ -75,16 +75,24 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await requireApprovedUser("Faça login para comentar.");
+  if (!auth.ok) return auth.response;
 
-  if (!user) {
-    return apiError("UNAUTHORIZED", "Faça login para comentar.", 401);
+  const { supabase, user } = auth;
+  const { id: checkinId } = await context.params;
+
+  if (!isValidUuid(checkinId)) {
+    return apiError("INVALID_ID", "Identificador de check-in inválido.", 400);
   }
 
-  const { id: checkinId } = await context.params;
+  const rl = await consumeRateLimit(
+    "social_write",
+    user.id,
+    RATE_LIMITS.socialWrite
+  );
+  if (!rl.allowed) {
+    return rateLimitError(rl.retryAfterSeconds);
+  }
 
   try {
     const body = await request.json();
@@ -114,7 +122,7 @@ export async function POST(
     if (error || !inserted) {
       return apiError(
         "COMMENT_FAILED",
-        error?.message ?? "Não foi possível publicar o comentário.",
+        "Não foi possível publicar o comentário.",
         400
       );
     }
@@ -154,33 +162,38 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await requireApprovedUser("Faça login para excluir comentários.");
+  if (!auth.ok) return auth.response;
 
-  if (!user) {
-    return apiError("UNAUTHORIZED", "Faça login para excluir comentários.", 401);
+  const { supabase } = auth;
+  const { id: checkinId } = await context.params;
+
+  if (!isValidUuid(checkinId)) {
+    return apiError("INVALID_ID", "Identificador de check-in inválido.", 400);
   }
 
-  const { id: checkinId } = await context.params;
   const { searchParams } = new URL(request.url);
   const commentId = searchParams.get("commentId");
 
-  if (!commentId) {
-    return apiError("MISSING_COMMENT_ID", "Informe o comentário a excluir.", 400);
+  if (!isValidUuid(commentId)) {
+    return apiError(
+      "INVALID_COMMENT_ID",
+      "Informe um identificador válido de comentário.",
+      400
+    );
   }
 
-  const { error } = await supabase
+  const { data: deletedRows, error } = await supabase
     .from("checkin_comments")
     .delete()
     .eq("id", commentId)
-    .eq("checkin_id", checkinId);
+    .eq("checkin_id", checkinId)
+    .select("id");
 
-  if (error) {
+  if (error || !deletedRows || deletedRows.length === 0) {
     return apiError(
       "DELETE_FAILED",
-      "Você não tem permissão para excluir este comentário.",
+      "Você não tem permissão para excluir este comentário ou ele não foi encontrado.",
       403
     );
   }

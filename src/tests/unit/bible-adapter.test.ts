@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { sanitizeVerseHtml } from "@/lib/bible/sanitizer";
 import { BollsLifeProvider } from "@/lib/bible/providers/bolls-life";
+import { isAllowedTranslationCode } from "@/lib/bible/types";
 
 describe("bible-adapter — sanitizer e BollsLifeProvider", () => {
   it("sanitiza tags HTML, números Strong (<S>...</S>) e entidades preservando o texto", () => {
@@ -94,5 +95,13 @@ describe("bible-adapter — sanitizer e BollsLifeProvider", () => {
       "https://bolls.life/get-text/NVT/42/1/",
       expect.any(Object)
     );
+  });
+
+  it("valida allowlist explícita de traduções bíblicas suportadas", () => {
+    expect(isAllowedTranslationCode("NVT")).toBe(true);
+    expect(isAllowedTranslationCode("NVI")).toBe(true); // alias normalizado para NVT
+    expect(isAllowedTranslationCode("ARA")).toBe(true);
+    expect(isAllowedTranslationCode("INVALIDA")).toBe(false);
+    expect(isAllowedTranslationCode("../../etc/passwd")).toBe(false);
   });
 });

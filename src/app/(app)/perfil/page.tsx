@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getAccountAccess } from "@/lib/security/access";
 import { createSignedUrlsMap } from "@/lib/supabase/storage";
 import type { ProfileRow } from "@/lib/supabase/database.types";
 import { ProfileFormClient } from "./ProfileFormClient";
@@ -14,11 +15,10 @@ export default async function PerfilPage() {
     redirect("/login");
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
+  const [{ data: profile }, access] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", user.id).single(),
+    getAccountAccess(supabase, user),
+  ]);
 
   if (!profile) {
     redirect("/onboarding");
@@ -33,7 +33,8 @@ export default async function PerfilPage() {
       <header className="space-y-1">
         <h1 className="text-2xl font-bold tracking-tight">Perfil</h1>
         <p className="text-sm text-muted-foreground">
-          Gerencie seu nome, tradução da Bíblia e tema do aplicativo.
+          Gerencie seu nome, tradução da Bíblia, segurança da conta e
+          privacidade.
         </p>
       </header>
 
@@ -45,6 +46,7 @@ export default async function PerfilPage() {
             ? avatarMap.get(profile.avatar_path) ?? null
             : null
         }
+        isPlatformAdmin={Boolean(access?.is_platform_admin)}
       />
     </div>
   );

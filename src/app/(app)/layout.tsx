@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getAccountAccess } from "@/lib/security/access";
 import { createSignedUrlsMap } from "@/lib/supabase/storage";
 import { normalizeTranslationCode } from "@/lib/bible/types";
 import { AppShell } from "@/components/layout/AppShell";
@@ -20,9 +21,16 @@ export default async function AuthenticatedAppLayout({
     redirect("/login");
   }
 
+  const access = await getAccountAccess(supabase, user);
+  if (!access || access.approval_status !== "approved") {
+    redirect("/aguardando-aprovacao");
+  }
+
   const { data: profile } = await supabase
     .from("profiles")
-    .select("display_name, avatar_path, preferred_translation, onboarding_completed")
+    .select(
+      "display_name, avatar_path, preferred_translation, onboarding_completed"
+    )
     .eq("id", user.id)
     .maybeSingle();
 
@@ -43,6 +51,7 @@ export default async function AuthenticatedAppLayout({
       preferredTranslation={normalizeTranslationCode(
         profile.preferred_translation
       )}
+      isPlatformAdmin={access.is_platform_admin}
     >
       {children}
     </AppShell>

@@ -1,24 +1,33 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { apiError, handleZodError } from "@/lib/api/responses";
-import { reactionToggleSchema } from "@/lib/domain/validators";
-import type { ReactionType } from "@/lib/supabase/database.types";
 import { ZodError } from "zod";
+import { requireApprovedUser } from "@/lib/security/access";
+import { consumeRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { apiError, handleZodError, rateLimitError } from "@/lib/api/responses";
+import { isValidUuid, reactionToggleSchema } from "@/lib/domain/validators";
+import type { ReactionType } from "@/lib/supabase/database.types";
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await requireApprovedUser("Faça login para reagir.");
+  if (!auth.ok) return auth.response;
 
-  if (!user) {
-    return apiError("UNAUTHORIZED", "Faça login para reagir.", 401);
+  const { supabase, user } = auth;
+  const { id: checkinId } = await context.params;
+
+  if (!isValidUuid(checkinId)) {
+    return apiError("INVALID_ID", "Identificador de check-in inválido.", 400);
   }
 
-  const { id: checkinId } = await context.params;
+  const rl = await consumeRateLimit(
+    "social_write",
+    user.id,
+    RATE_LIMITS.socialWrite
+  );
+  if (!rl.allowed) {
+    return rateLimitError(rl.retryAfterSeconds);
+  }
 
   try {
     const body = await request.json();
@@ -60,7 +69,11 @@ export async function POST(
       });
 
       if (error) {
-        return apiError("REACTION_ERROR", "Não foi possível registrar reação.", 400);
+        return apiError(
+          "REACTION_ERROR",
+          "Não foi possível registrar reação.",
+          400
+        );
       }
       active = true;
     }

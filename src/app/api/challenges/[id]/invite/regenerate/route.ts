@@ -1,12 +1,15 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { apiError } from "@/lib/api/responses";
+import { requireApprovedUser } from "@/lib/security/access";
+import { consumeRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { apiError, rateLimitError } from "@/lib/api/responses";
+import { isValidUuid } from "@/lib/domain/validators";
 
-function generateRandomCode(): string {
+function generateSecureInviteCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
   for (let i = 0; i < 8; i++) {
-    code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    code += alphabet[crypto.randomInt(0, alphabet.length)];
   }
   return code;
 }
@@ -15,16 +18,26 @@ export async function POST(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await requireApprovedUser(
+    "Faça login para regenerar o convite."
+  );
+  if (!auth.ok) return auth.response;
 
-  if (!user) {
-    return apiError("UNAUTHORIZED", "Faça login para regenerar o convite.", 401);
+  const { supabase, user } = auth;
+  const { id } = await context.params;
+
+  if (!isValidUuid(id)) {
+    return apiError("INVALID_ID", "Identificador de desafio inválido.", 400);
   }
 
-  const { id } = await context.params;
+  const rl = await consumeRateLimit(
+    "invite_regenerate",
+    user.id,
+    RATE_LIMITS.inviteRegenerate
+  );
+  if (!rl.allowed) {
+    return rateLimitError(rl.retryAfterSeconds);
+  }
 
   const { data: membership } = await supabase
     .from("challenge_members")
@@ -42,13 +55,13 @@ export async function POST(
   }
 
   for (let attempt = 0; attempt < 5; attempt++) {
-    const nextCode = generateRandomCode();
+    const nextCode = generateSecureInviteCode();
     const { data, error } = await supabase
       .from("challenges")
       .update({ invite_code: nextCode })
       .eq("id", id)
       .select("id, invite_code")
-      .single();
+      .maybeSingle();
 
     if (!error && data) {
       return NextResponse.json({

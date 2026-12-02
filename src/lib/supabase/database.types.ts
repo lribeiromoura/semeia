@@ -20,6 +20,28 @@ export type MemberRole = "admin" | "member";
 export type ReadingSource = "in_app" | "physical";
 export type ReactionType = "amen" | "fire" | "heart" | "insight";
 export type ThemePreference = "light" | "dark" | "system";
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "blocked";
+
+export interface AccountAccessRow {
+  user_id: string;
+  email: string;
+  approval_status: ApprovalStatus;
+  is_platform_admin: boolean;
+  privacy_policy_version: string | null;
+  privacy_accepted_at: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PreapprovedEmailRow {
+  id: string;
+  email: string;
+  note: string | null;
+  added_by: string | null;
+  created_at: string;
+}
 
 export interface ProfileRow {
   id: string;

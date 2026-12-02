@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireApprovedUser } from "@/lib/security/access";
+import { consumeRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { getBibleChapterWithCache } from "@/lib/bible/service";
-import { BibleProviderError } from "@/lib/bible/types";
-import { apiError } from "@/lib/api/responses";
+import { BibleProviderError, isAllowedTranslationCode } from "@/lib/bible/types";
+import { apiError, rateLimitError } from "@/lib/api/responses";
 
 export async function GET(
   _request: Request,
@@ -10,16 +11,29 @@ export async function GET(
     params: Promise<{ translation: string; book: string; chapter: string }>;
   }
 ) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await requireApprovedUser("Faça login para ler a Bíblia.");
+  if (!auth.ok) return auth.response;
 
-  if (!user) {
-    return apiError("UNAUTHORIZED", "Faça login para ler a Bíblia.", 401);
+  const { supabase, user } = auth;
+
+  const rl = await consumeRateLimit(
+    "bible_chapter",
+    user.id,
+    RATE_LIMITS.bibleChapter
+  );
+  if (!rl.allowed) {
+    return rateLimitError(rl.retryAfterSeconds);
   }
 
   const { translation, book, chapter } = await context.params;
+  if (!isAllowedTranslationCode(translation)) {
+    return apiError(
+      "INVALID_TRANSLATION",
+      "Tradução bíblica não suportada. Selecione uma tradução disponível.",
+      400
+    );
+  }
+
   const bookNumber = Number(book);
   const chapterNumber = Number(chapter);
 

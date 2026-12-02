@@ -19,6 +19,7 @@ export interface BibleChapterResult {
 
 export type BibleProviderErrorCode =
   | "INVALID_REFERENCE"
+  | "INVALID_TRANSLATION"
   | "TRANSLATION_UNAVAILABLE"
   | "BIBLE_PROVIDER_UNAVAILABLE";
 
@@ -68,8 +69,17 @@ const TRANSLATION_ALIASES: Record<string, string> = {
   ARC: "ARC09",
 };
 
+export const ALLOWED_TRANSLATION_CODES: ReadonlySet<string> = new Set(
+  DEFAULT_PT_BR_TRANSLATIONS.map((t) => t.code)
+);
+
 export function normalizeTranslationCode(code: string | null | undefined): string {
   const upper = (code ?? "").trim().toUpperCase();
   if (!upper) return DEFAULT_TRANSLATION_CODE;
   return TRANSLATION_ALIASES[upper] ?? upper;
+}
+
+export function isAllowedTranslationCode(code: string | null | undefined): boolean {
+  const normalized = normalizeTranslationCode(code);
+  return ALLOWED_TRANSLATION_CODES.has(normalized);
 }

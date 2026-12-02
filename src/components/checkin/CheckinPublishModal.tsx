@@ -4,7 +4,6 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { createClient } from "@/lib/supabase/client";
 import {
   formatChapterList,
   type ChapterRef,
@@ -101,31 +100,30 @@ export function CheckinPublishModal({
     setSubmitting(true);
 
     try {
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        toast.error("Sessão expirada. Faça login novamente.");
-        return;
-      }
-
       const targetChallenges = [];
 
       for (const challengeId of selectedIds) {
         let photoPath: string | null = null;
         if (photoFile) {
-          const ext = photoFile.name.split(".").pop()?.toLowerCase() || "webp";
-          const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-          const candidatePath = `${challengeId}/${user.id}/${fileName}`;
-          const { error: uploadErr } = await supabase.storage
-            .from("checkin-photos")
-            .upload(candidatePath, photoFile, { upsert: false });
+          const formData = new FormData();
+          formData.append("file", photoFile);
+          formData.append("challengeId", challengeId);
 
-          if (!uploadErr) {
-            photoPath = candidatePath;
+          const uploadRes = await fetch("/api/uploads/checkin-photo", {
+            method: "POST",
+            body: formData,
+          });
+          const uploadData = await uploadRes.json();
+
+          if (!uploadRes.ok || !uploadData.path) {
+            toast.error(
+              uploadData.error?.message ||
+                "Não foi possível processar a foto do check-in."
+            );
+            return;
           }
+
+          photoPath = uploadData.path as string;
         }
 
         targetChallenges.push({

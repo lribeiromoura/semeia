@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireApprovedUser } from "@/lib/security/access";
 import { apiError } from "@/lib/api/responses";
 import { computeLeaderboard } from "@/lib/domain/scoring";
 import { getCivilDateInTimezone } from "@/lib/domain/timezone";
 import {
   bonusScoringConfigSchema,
+  isValidUuid,
   scopeConfigSchema,
 } from "@/lib/domain/validators";
 import { createSignedUrlsMap } from "@/lib/supabase/storage";
@@ -14,16 +15,15 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await requireApprovedUser("Faça login para ver o ranking.");
+  if (!auth.ok) return auth.response;
 
-  if (!user) {
-    return apiError("UNAUTHORIZED", "Faça login para ver o ranking.", 401);
-  }
-
+  const { supabase } = auth;
   const { id } = await context.params;
+
+  if (!isValidUuid(id)) {
+    return apiError("INVALID_ID", "Identificador de desafio inválido.", 400);
+  }
 
   const { data: challenge, error: chError } = await supabase
     .from("challenges")

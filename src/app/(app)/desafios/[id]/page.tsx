@@ -242,6 +242,7 @@ export default async function ChallengeDetailPage({
     <ChallengeDetailLayout
       challenge={ch}
       status={status}
+      todayInChallengeTz={todayInTz}
       currentUserId={user.id}
       preferredTranslation={normalizeTranslationCode(
         profile?.preferred_translation
