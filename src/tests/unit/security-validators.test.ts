@@ -3,6 +3,7 @@ import {
   changePasswordSchema,
   createReadingSchema,
   deduplicateChapters,
+  extractInviteCodeFromPath,
   isOwnedAvatarPath,
   isOwnedCheckinPhotoPath,
   isValidUuid,
@@ -163,8 +164,14 @@ describe("Security Validators — Auth, LGPD Consent & Same-Day Check-in Patch",
         email: "ANA@Exemplo.com",
         password: "strongpassword123",
         acceptPrivacy: true,
+        inviteCode: "ab12cd34",
       }).success
     ).toBe(true);
+
+    expect(extractInviteCodeFromPath("/invite/ab12cd34")).toBe("AB12CD34");
+    expect(extractInviteCodeFromPath("/invite/AB12CD34?ref=wa")).toBe("AB12CD34");
+    expect(extractInviteCodeFromPath("//evil.com/invite/AB12CD34")).toBeNull();
+    expect(extractInviteCodeFromPath("/desafios")).toBeNull();
   });
 
   it("requires new password to differ from current password and be >= 8 chars", () => {

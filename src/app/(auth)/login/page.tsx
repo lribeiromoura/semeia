@@ -6,7 +6,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, LogIn, ShieldCheck, Sparkles, Sprout, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
-import { sanitizeNextPath } from "@/lib/domain/validators";
+import {
+  extractInviteCodeFromPath,
+  sanitizeNextPath,
+} from "@/lib/domain/validators";
 import { isPasswordRecoveryEnabled } from "@/lib/security/privacy";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,7 +58,7 @@ function LoginForm() {
     const [{ data: access }, { data: profile }] = await Promise.all([
       supabase
         .from("account_access")
-        .select("approval_status")
+        .select("approval_status, auto_joined_challenge_id")
         .eq("user_id", userId)
         .maybeSingle(),
       supabase
@@ -71,17 +74,24 @@ function LoginForm() {
       return;
     }
 
+    const resolvedTarget =
+      nextPath !== "/"
+        ? nextPath
+        : access?.auto_joined_challenge_id
+          ? `/desafios/${access.auto_joined_challenge_id}`
+          : "/";
+
     if (!profile?.onboarding_completed) {
       const target =
-        nextPath && nextPath !== "/"
-          ? `/onboarding?next=${encodeURIComponent(nextPath)}`
+        resolvedTarget && resolvedTarget !== "/"
+          ? `/onboarding?next=${encodeURIComponent(resolvedTarget)}`
           : "/onboarding";
       router.replace(target);
       router.refresh();
       return;
     }
 
-    router.replace(nextPath);
+    router.replace(resolvedTarget);
     router.refresh();
   }
 
@@ -145,6 +155,7 @@ function LoginForm() {
 
     setLoading(true);
     try {
+      const inviteCode = extractInviteCodeFromPath(nextPath);
       const res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -153,6 +164,7 @@ function LoginForm() {
           email: trimmedEmail,
           password,
           acceptPrivacy: true,
+          inviteCode,
         }),
       });
 
@@ -167,17 +179,28 @@ function LoginForm() {
 
       if (data.hasSession) {
         if (data.approvalStatus === "approved") {
-          toast.success("Conta criada e liberada!");
+          toast.success(
+            data.autoJoinedChallengeId
+              ? "Conta liberada e participação no desafio confirmada!"
+              : "Conta criada e liberada!"
+          );
+          const resolvedNext = data.autoJoinedChallengeId
+            ? `/desafios/${data.autoJoinedChallengeId}`
+            : nextPath;
           const target =
-            nextPath && nextPath !== "/"
-              ? `/onboarding?next=${encodeURIComponent(nextPath)}`
+            resolvedNext && resolvedNext !== "/"
+              ? `/onboarding?next=${encodeURIComponent(resolvedNext)}`
               : "/onboarding";
           router.replace(target);
           router.refresh();
           return;
         }
 
-        toast.info("Cadastro recebido! Aguarde a aprovação do administrador.");
+        toast.info(
+          inviteCode
+            ? "Cadastro recebido! Assim que aprovado, você entrará automaticamente no desafio."
+            : "Cadastro recebido! Aguarde a aprovação do administrador."
+        );
         router.replace("/aguardando-aprovacao");
         router.refresh();
         return;

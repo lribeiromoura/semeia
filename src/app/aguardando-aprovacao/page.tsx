@@ -26,10 +26,29 @@ export default async function AguardandoAprovacaoPage() {
 
   const access = await getAccountAccess(supabase, user);
   if (access?.approval_status === "approved") {
-    redirect("/");
+    const targetPath = access.auto_joined_challenge_id
+      ? `/desafios/${access.auto_joined_challenge_id}`
+      : "/";
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("onboarding_completed")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (!profile?.onboarding_completed) {
+      redirect(
+        targetPath !== "/"
+          ? `/onboarding?next=${encodeURIComponent(targetPath)}`
+          : "/onboarding"
+      );
+    }
+
+    redirect(targetPath);
   }
 
   const isPending = !access || access.approval_status === "pending";
+  const hasPendingInvite = Boolean(access?.pending_invite_code);
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-10">
@@ -59,7 +78,9 @@ export default async function AguardandoAprovacaoPage() {
             </CardTitle>
             <CardDescription className="text-sm leading-relaxed">
               {isPending
-                ? "O Semeia é uma comunidade privada entre amigos. Assim que o administrador liberar seu cadastro, você poderá entrar e participar dos desafios."
+                ? hasPendingInvite
+                  ? "O Semeia é uma comunidade privada entre amigos. Assim que o administrador aprovar seu cadastro, você será incluído automaticamente no desafio do convite."
+                  : "O Semeia é uma comunidade privada entre amigos. Assim que o administrador liberar seu cadastro, você poderá entrar e participar dos desafios."
                 : "Sua conta não possui liberação ativa para acessar o aplicativo no momento. Em caso de dúvida ou para exercer direitos previstos na LGPD, consulte nossa Política de Privacidade."}
             </CardDescription>
           </CardHeader>

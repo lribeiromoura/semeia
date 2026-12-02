@@ -58,6 +58,7 @@ export default async function AdminApprovalsPage() {
       approvalStatus: row.approval_status,
       isPlatformAdmin: row.is_platform_admin,
       privacyPolicyVersion: row.privacy_policy_version,
+      hasPendingInvite: Boolean(row.pending_invite_code),
       createdAt: row.created_at,
       stalePending:
         row.approval_status === "pending" &&

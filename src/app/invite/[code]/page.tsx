@@ -2,7 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Calendar, Lock, LogIn, Sprout, Trophy, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, hasAdminClientConfig } from "@/lib/supabase/admin";
 import { getAccountAccess } from "@/lib/security/access";
+import { INVITE_CODE_REGEX } from "@/lib/domain/validators";
 import type { InvitePreviewPayload } from "@/lib/supabase/database.types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -106,6 +108,19 @@ export default async function InvitePage({
 
   const access = await getAccountAccess(supabase, user);
   if (!access || access.approval_status !== "approved") {
+    // Save pending invite code for automatic enrollment upon approval (zero challenge details disclosed)
+    if (
+      access?.approval_status === "pending" &&
+      INVITE_CODE_REGEX.test(normalizedCode) &&
+      hasAdminClientConfig()
+    ) {
+      const admin = createAdminClient();
+      await admin
+        .from("account_access")
+        .update({ pending_invite_code: normalizedCode })
+        .eq("user_id", user.id)
+        .eq("approval_status", "pending");
+    }
     redirect("/aguardando-aprovacao");
   }
 

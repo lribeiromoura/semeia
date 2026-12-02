@@ -29,6 +29,8 @@ export interface AccountAccessRow {
   is_platform_admin: boolean;
   privacy_policy_version: string | null;
   privacy_accepted_at: string | null;
+  pending_invite_code: string | null;
+  auto_joined_challenge_id: string | null;
   reviewed_by: string | null;
   reviewed_at: string | null;
   created_at: string;

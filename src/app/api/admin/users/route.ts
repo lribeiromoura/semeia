@@ -40,6 +40,7 @@ export async function GET() {
     isPlatformAdmin: row.is_platform_admin,
     privacyPolicyVersion: row.privacy_policy_version,
     privacyAcceptedAt: row.privacy_accepted_at,
+    hasPendingInvite: Boolean(row.pending_invite_code),
     reviewedAt: row.reviewed_at,
     createdAt: row.created_at,
     stalePending:

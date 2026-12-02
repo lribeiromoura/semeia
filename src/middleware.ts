@@ -94,6 +94,7 @@ export async function middleware(request: NextRequest) {
     const allowedWhenUnapproved =
       pathname === "/aguardando-aprovacao" ||
       pathname === "/privacidade" ||
+      pathname.startsWith("/invite/") ||
       pathname.startsWith("/auth/callback");
 
     if (!isApproved && !allowedWhenUnapproved) {
@@ -101,13 +102,6 @@ export async function middleware(request: NextRequest) {
       waitUrl.pathname = "/aguardando-aprovacao";
       waitUrl.search = "";
       return NextResponse.redirect(waitUrl);
-    }
-
-    if (isApproved && pathname === "/aguardando-aprovacao") {
-      const homeUrl = request.nextUrl.clone();
-      homeUrl.pathname = "/";
-      homeUrl.search = "";
-      return NextResponse.redirect(homeUrl);
     }
 
     if (pathname.startsWith("/admin") && !isPlatformAdmin) {

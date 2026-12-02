@@ -33,6 +33,7 @@ export async function POST(request: Request) {
         data: {
           display_name: parsed.displayName,
           privacy_policy_version: CURRENT_PRIVACY_POLICY_VERSION,
+          pending_invite_code: parsed.inviteCode ?? null,
         },
       },
     });
@@ -64,6 +65,7 @@ export async function POST(request: Request) {
     }
 
     let approvalStatus: "approved" | "pending" = "pending";
+    let autoJoinedChallengeId: string | null = null;
     if (data.user) {
       const access = await getAccountAccess(supabase, data.user);
       if (
@@ -71,12 +73,14 @@ export async function POST(request: Request) {
         isConfiguredPlatformAdminEmail(parsed.email)
       ) {
         approvalStatus = "approved";
+        autoJoinedChallengeId = access?.auto_joined_challenge_id ?? null;
       }
     }
 
     return NextResponse.json(
       {
         approvalStatus,
+        autoJoinedChallengeId,
         hasSession: Boolean(data.session),
       },
       { status: 201 }

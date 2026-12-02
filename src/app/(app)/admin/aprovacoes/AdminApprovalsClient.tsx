@@ -35,6 +35,7 @@ export interface AdminUserItem {
   approvalStatus: ApprovalStatus;
   isPlatformAdmin: boolean;
   privacyPolicyVersion: string | null;
+  hasPendingInvite?: boolean;
   createdAt: string;
   stalePending: boolean;
 }
@@ -284,6 +285,9 @@ export function AdminApprovalsClient({
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge variant={meta.variant}>{meta.label}</Badge>
+                      {u.hasPendingInvite ? (
+                        <Badge variant="outline">Veio por convite</Badge>
+                      ) : null}
                       {u.stalePending ? (
                         <Badge
                           variant="outline"

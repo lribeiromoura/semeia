@@ -258,6 +258,17 @@ export const createCommentSchema = z.object({
     .max(300, "O comentário deve ter no máximo 300 caracteres."),
 });
 
+export const INVITE_CODE_REGEX = /^[A-Z0-9]{4,16}$/;
+
+export function extractInviteCodeFromPath(
+  path: string | null | undefined
+): string | null {
+  if (!path) return null;
+  const safe = sanitizeNextPath(path);
+  const match = /^\/invite\/([A-Za-z0-9]{4,16})(?:[/?#].*)?$/.exec(safe);
+  return match ? match[1].toUpperCase() : null;
+}
+
 export const signupSchema = z.object({
   displayName: z
     .string()
@@ -278,6 +289,13 @@ export const signupSchema = z.object({
     message:
       "É necessário aceitar a Política de Privacidade para criar sua conta.",
   }),
+  inviteCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(INVITE_CODE_REGEX, "Código de convite inválido.")
+    .nullable()
+    .optional(),
 });
 
 export const changePasswordSchema = z
