@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowRight, BookOpen } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { normalizeTranslationCode } from "@/lib/bible/types";
 import {
   BIBLE_BOOKS,
   formatChapterRef,
@@ -60,7 +61,7 @@ export default async function BibliaIndexPage() {
           <p className="text-sm text-muted-foreground">
             Leitura integrada em{" "}
             <span className="font-medium text-foreground">
-              {profile?.preferred_translation || "NVI"}
+              {normalizeTranslationCode(profile?.preferred_translation)}
             </span>
           </p>
         </div>

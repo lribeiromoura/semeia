@@ -84,30 +84,45 @@ export async function POST(request: Request) {
       readingPlanId = plan?.id ?? null;
     }
 
-    const { data: created, error } = await supabase
-      .from("challenges")
-      .insert({
-        created_by: user.id,
-        title: parsed.title,
-        description: parsed.description ?? null,
-        challenge_type: parsed.challengeType,
-        scope_config: parsed.scopeConfig,
-        reading_plan_id: readingPlanId,
-        scoring_mode: parsed.scoringMode,
-        scoring_config: parsed.scoringConfig ?? {},
-        daily_min_chapters: parsed.dailyMinChapters,
-        collective_goal_chapters: parsed.collectiveGoalChapters ?? null,
-        start_date: parsed.startDate,
-        end_date: parsed.endDate,
-        timezone: parsed.timezone,
-      })
-      .select("*")
-      .single();
+    const challengeId = crypto.randomUUID();
 
-    if (error || !created) {
+    // Insert without RETURNING so AFTER INSERT trigger (trg_challenge_add_creator_admin)
+    // runs before SELECT RLS (is_challenge_member) is evaluated.
+    const { error: insertError } = await supabase.from("challenges").insert({
+      id: challengeId,
+      created_by: user.id,
+      title: parsed.title,
+      description: parsed.description ?? null,
+      challenge_type: parsed.challengeType,
+      scope_config: parsed.scopeConfig,
+      reading_plan_id: readingPlanId,
+      scoring_mode: parsed.scoringMode,
+      scoring_config: parsed.scoringConfig ?? {},
+      daily_min_chapters: parsed.dailyMinChapters,
+      collective_goal_chapters: parsed.collectiveGoalChapters ?? null,
+      start_date: parsed.startDate,
+      end_date: parsed.endDate,
+      timezone: parsed.timezone,
+    });
+
+    if (insertError) {
       return apiError(
         "CREATE_CHALLENGE_FAILED",
-        error?.message ?? "Não foi possível criar o desafio.",
+        insertError.message ?? "Não foi possível criar o desafio.",
+        400
+      );
+    }
+
+    const { data: created, error: fetchError } = await supabase
+      .from("challenges")
+      .select("*")
+      .eq("id", challengeId)
+      .single();
+
+    if (fetchError || !created) {
+      return apiError(
+        "CREATE_CHALLENGE_FAILED",
+        fetchError?.message ?? "Desafio criado, mas não foi possível carregá-lo.",
         400
       );
     }

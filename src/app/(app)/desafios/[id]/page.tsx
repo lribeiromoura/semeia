@@ -11,6 +11,7 @@ import {
   bonusScoringConfigSchema,
   scopeConfigSchema,
 } from "@/lib/domain/validators";
+import { normalizeTranslationCode } from "@/lib/bible/types";
 import type { ChapterRef } from "@/lib/bible/catalog";
 import type {
   ChallengeRow,
@@ -242,7 +243,9 @@ export default async function ChallengeDetailPage({
       challenge={ch}
       status={status}
       currentUserId={user.id}
-      preferredTranslation={profile?.preferred_translation || "NVI"}
+      preferredTranslation={normalizeTranslationCode(
+        profile?.preferred_translation
+      )}
       nextSuggestedChapter={nextSuggestedChapter}
       collectiveProgress={collectiveProgress}
       leaderboard={leaderboard}

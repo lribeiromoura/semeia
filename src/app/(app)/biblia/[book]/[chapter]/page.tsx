@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isValidChapterRef } from "@/lib/bible/catalog";
+import { normalizeTranslationCode } from "@/lib/bible/types";
 import { BibleReader } from "@/components/bible/BibleReader";
 
 export default async function BibleChapterPage({
@@ -33,7 +34,9 @@ export default async function BibleChapterPage({
     <BibleReader
       bookNumber={bookNumber}
       chapterNumber={chapterNumber}
-      initialTranslation={profile?.preferred_translation || "NVI"}
+      initialTranslation={normalizeTranslationCode(
+        profile?.preferred_translation
+      )}
     />
   );
 }

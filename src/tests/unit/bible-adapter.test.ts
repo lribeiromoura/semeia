@@ -26,12 +26,12 @@ describe("bible-adapter — sanitizer e BollsLifeProvider", () => {
       fetchFn: mockFetch as unknown as typeof fetch,
     });
 
-    const chapter = await provider.getChapter("NVI", 43, 3);
+    const chapter = await provider.getChapter("NVT", 43, 3);
     expect(mockFetch).toHaveBeenCalledWith(
-      "https://bolls.life/get-text/NVI/43/3/",
+      "https://bolls.life/get-text/NVT/43/3/",
       expect.any(Object)
     );
-    expect(chapter.translation).toBe("NVI");
+    expect(chapter.translation).toBe("NVT");
     expect(chapter.bookNumber).toBe(43);
     expect(chapter.chapter).toBe(3);
     expect(chapter.verses).toEqual([
@@ -65,8 +65,34 @@ describe("bible-adapter — sanitizer e BollsLifeProvider", () => {
       fetchFn: mockFetch as unknown as typeof fetch,
     });
 
-    await expect(provider.getChapter("NVI", 43, 3)).rejects.toMatchObject({
+    await expect(provider.getChapter("NVT", 43, 3)).rejects.toMatchObject({
       code: "BIBLE_PROVIDER_UNAVAILABLE",
     });
+  });
+
+  it("normaliza NVI/ACF legados e bloqueia aviso de copyright da Biblica Inc.", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [
+        {
+          verse: 1,
+          text: "Biblica, Inc. me prohibió usar la traducción NIV; Bolls.life se desarrolla...",
+        },
+      ],
+    });
+
+    const provider = new BollsLifeProvider({
+      baseUrl: "https://bolls.life",
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    await expect(provider.getChapter("NVI", 42, 1)).rejects.toMatchObject({
+      code: "TRANSLATION_UNAVAILABLE",
+    });
+    expect(mockFetch).toHaveBeenCalledWith(
+      "https://bolls.life/get-text/NVT/42/1/",
+      expect.any(Object)
+    );
   });
 });

@@ -19,7 +19,7 @@ interface QuickCheckinModalProps {
 export function QuickCheckinModal({
   open,
   onOpenChange,
-  preferredTranslation = "NVI",
+  preferredTranslation = "NVT",
 }: QuickCheckinModalProps) {
   const [publishOpen, setPublishOpen] = React.useState(false);
   const [chaptersToPublish, setChaptersToPublish] = React.useState<

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createSignedUrlsMap } from "@/lib/supabase/storage";
+import { normalizeTranslationCode } from "@/lib/bible/types";
 import { AppShell } from "@/components/layout/AppShell";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +40,9 @@ export default async function AuthenticatedAppLayout({
       avatarUrl={
         profile.avatar_path ? avatarMap.get(profile.avatar_path) ?? null : null
       }
-      preferredTranslation={profile.preferred_translation || "NVI"}
+      preferredTranslation={normalizeTranslationCode(
+        profile.preferred_translation
+      )}
     >
       {children}
     </AppShell>

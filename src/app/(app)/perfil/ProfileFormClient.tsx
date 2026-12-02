@@ -6,7 +6,10 @@ import { useTheme } from "next-themes";
 import { LogOut, Moon, Monitor, Sun, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
-import { DEFAULT_PT_BR_TRANSLATIONS } from "@/lib/bible/types";
+import {
+  DEFAULT_PT_BR_TRANSLATIONS,
+  normalizeTranslationCode,
+} from "@/lib/bible/types";
 import type { ProfileRow, ThemePreference } from "@/lib/supabase/database.types";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,8 +46,8 @@ export function ProfileFormClient({
   const { setTheme } = useTheme();
 
   const [displayName, setDisplayName] = React.useState(profile.display_name);
-  const [translation, setTranslation] = React.useState(
-    profile.preferred_translation || "NVI"
+  const [translation, setTranslation] = React.useState(() =>
+    normalizeTranslationCode(profile.preferred_translation)
   );
   const [themePref, setThemePref] = React.useState<ThemePreference>(
     profile.theme_preference || "system"

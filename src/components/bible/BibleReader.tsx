@@ -19,6 +19,7 @@ import {
 } from "@/lib/bible/catalog";
 import {
   DEFAULT_PT_BR_TRANSLATIONS,
+  normalizeTranslationCode,
   type BibleVerse,
 } from "@/lib/bible/types";
 import { useReaderPreferences } from "@/hooks/use-reader-preferences";
@@ -63,7 +64,9 @@ export function BibleReader({
     decreaseFont,
   } = useReaderPreferences();
 
-  const [translation, setTranslation] = React.useState(initialTranslation);
+  const [translation, setTranslation] = React.useState(() =>
+    normalizeTranslationCode(initialTranslation)
+  );
   const [verses, setVerses] = React.useState<BibleVerse[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);

@@ -2,6 +2,7 @@ import { sanitizeVerseHtml } from "../sanitizer";
 import {
   BibleProviderError,
   DEFAULT_PT_BR_TRANSLATIONS,
+  normalizeTranslationCode,
   type BibleChapterResult,
   type BibleProvider,
   type BibleTranslation,
@@ -43,7 +44,7 @@ export class BollsLifeProvider implements BibleProvider {
     bookNumber: number,
     chapter: number
   ): Promise<BibleChapterResult> {
-    const normalizedTranslation = translation.trim().toUpperCase();
+    const normalizedTranslation = normalizeTranslationCode(translation);
     const url = `${this.baseUrl}/get-text/${encodeURIComponent(
       normalizedTranslation
     )}/${bookNumber}/${chapter}/`;
@@ -99,6 +100,18 @@ export class BollsLifeProvider implements BibleProvider {
         throw new BibleProviderError(
           "TRANSLATION_UNAVAILABLE",
           `Capítulo indisponível na tradução ${normalizedTranslation}.`,
+          404
+        );
+      }
+
+      // Guard against copyright takedown placeholder messages returned as verse 1
+      if (
+        verses.length === 1 &&
+        /biblica,\s*inc\.|bolls\.life se desarrolla/i.test(verses[0].text)
+      ) {
+        throw new BibleProviderError(
+          "TRANSLATION_UNAVAILABLE",
+          `A tradução ${normalizedTranslation} foi restringida pelo provedor. Selecione NVT, NAA, ARA ou NTLH.`,
           404
         );
       }

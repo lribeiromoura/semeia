@@ -2,6 +2,7 @@ import { getBookByNumber, isValidChapterRef } from "./catalog";
 import { getActiveBibleProvider } from "./providers/fallback";
 import {
   BibleProviderError,
+  normalizeTranslationCode,
   type BibleTranslation,
   type BibleVerse,
 } from "./types";
@@ -41,7 +42,7 @@ export async function getBibleChapterWithCache(params: {
   chapter: number;
 }): Promise<ChapterResponseDTO> {
   const { supabase, bookNumber, chapter } = params;
-  const translation = params.translation.trim().toUpperCase();
+  const translation = normalizeTranslationCode(params.translation);
 
   const book = getBookByNumber(bookNumber);
   if (!book || !isValidChapterRef({ book: bookNumber, chapter })) {

@@ -32,7 +32,7 @@ function OnboardingForm() {
   const nextPath = sanitizeNextPath(searchParams.get("next"));
 
   const [displayName, setDisplayName] = React.useState("");
-  const [translation, setTranslation] = React.useState("NVI");
+  const [translation, setTranslation] = React.useState("NVT");
   const [avatarFile, setAvatarFile] = React.useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);

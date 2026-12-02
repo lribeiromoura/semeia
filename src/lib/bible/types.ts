@@ -44,10 +44,32 @@ export interface BibleProvider {
   ): Promise<BibleChapterResult>;
 }
 
+export const DEFAULT_TRANSLATION_CODE = "NVT";
+
+/**
+ * Traduções em Português do Brasil ativas na Bolls.life API
+ * (NVI/NVIPT foram removidas por copyright pela Biblica Inc. na Bolls.life).
+ */
 export const DEFAULT_PT_BR_TRANSLATIONS: readonly BibleTranslation[] = [
-  { code: "NVI", name: "Nova Versão Internacional", language: "pt-BR" },
-  { code: "ARA", name: "Almeida Revista e Atualizada", language: "pt-BR" },
-  { code: "ACF", name: "Almeida Corrigida Fiel", language: "pt-BR" },
-  { code: "NTLH", name: "Nova Tradução na Linguagem de Hoje", language: "pt-BR" },
+  { code: "NVT", name: "Nova Versão Transformadora", language: "pt-BR" },
   { code: "NAA", name: "Nova Almeida Atualizada", language: "pt-BR" },
+  { code: "ARA", name: "Almeida Revista e Atualizada", language: "pt-BR" },
+  { code: "NTLH", name: "Nova Tradução na Linguagem de Hoje", language: "pt-BR" },
+  { code: "ACF11", name: "Almeida Corrigida Fiel", language: "pt-BR" },
+  { code: "ARC09", name: "Almeida Revista e Corrigida", language: "pt-BR" },
+  { code: "KJA", name: "King James Atualizada", language: "pt-BR" },
+  { code: "ALM21", name: "Almeida Século 21", language: "pt-BR" },
 ];
+
+const TRANSLATION_ALIASES: Record<string, string> = {
+  NVI: "NVT",
+  NVIPT: "NVT",
+  ACF: "ACF11",
+  ARC: "ARC09",
+};
+
+export function normalizeTranslationCode(code: string | null | undefined): string {
+  const upper = (code ?? "").trim().toUpperCase();
+  if (!upper) return DEFAULT_TRANSLATION_CODE;
+  return TRANSLATION_ALIASES[upper] ?? upper;
+}

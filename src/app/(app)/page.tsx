@@ -10,6 +10,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { normalizeTranslationCode } from "@/lib/bible/types";
 import {
   formatChapterList,
   getAdjacentChapters,
@@ -173,7 +174,9 @@ export default async function HomePage() {
 
       <HomeQuickActionsClient
         continueRef={continueRef}
-        preferredTranslation={profile?.preferred_translation || "NVI"}
+        preferredTranslation={normalizeTranslationCode(
+          profile?.preferred_translation
+        )}
       />
 
       {personalBadges.length > 0 ? (
