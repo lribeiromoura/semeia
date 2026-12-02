@@ -8,6 +8,16 @@
 
 **Input**: User description: "Aplicativo estilo GymRats para leitura da Bíblia chamado Semeia, usando Next.js e Supabase, consumindo endpoint da Bíblia em português com leitor integrado + check-in flexível, grupos privados por convite, 6 tipos de desafio, regras de pontuação configuráveis, streak estrito no dia atual, interações sociais no feed, login por Magic Link e experiência mobile-first PWA."
 
+## Clarifications
+
+### Session 2026-12-01
+
+- Q: Qual fundação de primitivos do shadcn/ui devemos padronizar para o Semeia (além de Tailwind CSS v4 com tokens OKLCH)? → A: Base UI + Tailwind CSS v4 (tokens OKLCH), com `Drawer` nativo para mobile, `Sonner`, utilitário `Hitbox` e componentes React 19 (`shadcn/ui` padrão 2026).
+- Q: Qual estilo estrutural do `shadcn/create` e paleta de cores definem melhor a identidade visual do Semeia? → A: Estilo `Maia` com paleta Orgânica Editorial ("Semeia"): primária verde-oliva/sálvia, fundo papel quente no tema claro, carvão aconchegante no tema escuro e acento âmbar para ofensivas e medalhas.
+- Q: Como devem funcionar a barra de navegação mobile, o atalho de check-in rápido e a abertura de fluxos secundários (check-in, comentários, seletor de livro/tradução)? → A: Bottom Nav fixa com 4 abas (`Início`, `Desafios`, `Bíblia`, `Perfil`) + botão central destacado "+" para registro rápido de leitura/check-in, e padrão Responsive Drawer/Dialog (`Drawer` nativo do Base UI como Bottom Sheet no mobile e `Dialog` centralizado no desktop) para fluxos secundários.
+- Q: Qual nível de tipografia e controles o leitor integrado da Bíblia deve oferecer no MVP? → A: UI em sans-serif limpa e texto bíblico em serifa editorial legível, controle rápido de tamanho de fonte (`A-`/`A+` persistido localmente), números de versículo discretos e barra flutuante ao tocar versículos ("Anexar ao check-in" / "Copiar").
+- Q: Como a interface deve se adaptar em telas desktop (`>= 1024px`), mantendo o foco mobile-first? → A: Sidebar esquerda fixa (substituindo a bottom nav, com as 4 abas + CTA "Registrar leitura" + alternador de tema), coluna principal focada (~680px) para feed/leitor e painel lateral contextual com ranking/resumo na tela do desafio.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Autenticação via Magic Link, Perfil e Entrada por Convite (Priority: P1)
@@ -53,7 +63,7 @@ Um participante abre a aba **Bíblia** (ou clica em "Ler próximo capítulo" den
 **Acceptance Scenarios**:
 
 1. **Given** um usuário autenticado no leitor da Bíblia com tradução `NVI`, **When** ele abre `João 3`, **Then** o app consome `/api/bible/chapters/NVI/43/3`, exibe os versículos formatados com opção de trocar tradução e permite navegar para o capítulo anterior/próximo.
-2. **Given** um usuário participante de dois desafios ativos compatíveis com `João 3` (ex.: "Constância 30 dias" e "Evangelho de João") e um incompatível (ex.: "Provérbios em 31 dias"), **When** ele conclui a leitura de `João 3`, **Then** o modal de check-in lista pré-selecionados apenas os dois desafios compatíveis, permite desmarcar qualquer um deles, anexar versículo destaque, reflexão e foto opcional, e publica o check-in somente nos selecionados.
+2. **Given** um usuário participante de dois desafios ativos compatíveis com `João 3` (ex.: "Constância 30 dias" e "Evangelho de João") e um incompatível (ex.: "Provérbios em 31 dias"), **When** ele conclui a leitura de `João 3`, **Then** o painel de check-in (`Drawer` no mobile / `Dialog` no desktop) lista pré-selecionados apenas os dois desafios compatíveis, permite desmarcar qualquer um deles, anexar versículo destaque, reflexão e foto opcional, e publica o check-in somente nos selecionados.
 3. **Given** um usuário que leu na Bíblia física, **When** ele abre "Registrar leitura", seleciona livro e capítulo(s) lidos e confirma, **Then** o fluxo de seleção de desafios compatíveis, reflexão, versículo e foto funciona de forma idêntica ao leitor integrado.
 4. **Given** uma tentativa de check-in para data passada ou após o fim do desafio, **When** o usuário tenta submeter, **Then** o sistema bloqueia a operação (regra estrita do dia atual no fuso do desafio) e informa claramente o motivo.
 
@@ -93,7 +103,7 @@ Dentro de cada desafio, os participantes navegam por um feed cronológico (mais 
 
 ### User Story 6 - Histórico Pessoal, PWA e Experiência Mobile-First (Priority: P3)
 
-Na aba **Início / Meu Progresso** e **Perfil**, o usuário visualiza seu calendário/histórico pessoal de leituras (`reading_logs`), seu total de capítulos lidos, suas medalhas acumuladas e seus desafios ativos/encerrados. O app oferece manifesto PWA, ícones, barra de navegação inferior fixa no mobile (`Início`, `Desafios`, `Bíblia`, `Perfil`) e layout responsivo adaptado para telas maiores.
+Na aba **Início / Meu Progresso** e **Perfil**, o usuário visualiza seu calendário/histórico pessoal de leituras (`reading_logs`), seu total de capítulos lidos, suas medalhas acumuladas e seus desafios ativos/encerrados. O app oferece manifesto PWA, ícones, barra de navegação inferior fixa no mobile (`Início`, `Desafios`, botão central `+` de registro rápido, `Bíblia`, `Perfil`) com suporte a safe-area e layout responsivo adaptado para telas maiores.
 
 **Why this priority**: Consolida a experiência de aplicativo nativo no celular e dá visão longitudinal do hábito pessoal mesmo entre desafios encerrados.
 
@@ -136,7 +146,7 @@ Na aba **Início / Meu Progresso** e **Perfil**, o usuário visualiza seu calend
   2. `chapters_read` (total de capítulos válidos lidos dentro do escopo e período do desafio);
   3. `bonus_points` (pontos por capítulo com teto diário configurável + bônus de streak + bônus por reflexão ou versículo destacado).
 - **FR-007**: O sistema MUST fornecer um leitor integrado da Bíblia que consome um endpoint interno do Next.js (`/api/bible/...`) implementado com padrão **Adapter + cache** sobre uma API pública gratuita em português (padrão Bolls.life API, com suporte a seleção de traduções PT-BR como `NVI`, `ARA`, `ACF`, `NTLH` quando disponíveis).
-- **FR-008**: O sistema MUST permitir destacar um ou mais versículos durante a leitura para anexá-los diretamente ao check-in.
+- **FR-008**: O sistema MUST renderizar o texto bíblico em tipografia serifa editorial legível (contrastando com a UI em sans-serif), com números de versículo discretos, ajuste rápido de tamanho de fonte (`A-`/`A+` persistido localmente) e toque em um ou mais versículos exibindo barra flutuante de ações ("Anexar ao check-in" / "Copiar").
 - **FR-009**: O sistema MUST permitir registrar leitura tanto ao concluir um capítulo no leitor integrado (`source = 'in_app'`) quanto manualmente para leitura na Bíblia física (`source = 'physical'`).
 - **FR-010**: Ao registrar uma leitura pessoal (`reading_logs`), o sistema MUST identificar automaticamente todos os desafios ativos do usuário compatíveis com aquele livro/capítulo e apresentá-los pré-selecionados para confirmação antes de publicar os respectivos `challenge_checkins`.
 - **FR-011**: Cada check-in publicado em um desafio MUST registrar as referências lidas e MAY incluir versículo destacado, reflexão curta (até 500 caracteres) e 1 foto opcional armazenada no Supabase Storage.
@@ -144,7 +154,9 @@ Na aba **Início / Meu Progresso** e **Perfil**, o usuário visualiza seu calend
 - **FR-013**: O sistema MUST calcular e exibir o ranking do desafio (pontuação conforme regra configurada, streak atual, maior streak e progresso `%`), além da barra de progresso coletiva quando aplicável e medalhas de constância (`3`, `7`, `14`, `30` dias e conclusão do escopo).
 - **FR-014**: O sistema MUST fornecer feed cronológico do desafio com reações rápidas toggleáveis (`🙏 Amém`, `🔥 Ofensiva`, `❤️ Curti`, `💡 Edificante`) e comentários por check-in.
 - **FR-015**: O sistema MUST isolar dados de desafios privados com **Row Level Security (RLS)** no Supabase Postgres e acesso autenticado/assinado para fotos no Supabase Storage.
-- **FR-016**: O sistema MUST oferecer interface inteiramente em `pt-BR`, responsiva com abordagem **mobile-first PWA** (manifesto web, navegação inferior no mobile) e alternância de tema claro e escuro.
+- **FR-016**: O sistema MUST oferecer interface inteiramente em `pt-BR`, responsiva com abordagem **mobile-first PWA** (manifesto web, navegação inferior no mobile) e alternância de tema claro e escuro, construída com **shadcn/ui (padrão 2026 sobre Base UI)** no estilo estrutural **`Maia`** (cantos suaves e bom respiro), **Tailwind CSS v4** com tokens de cor em **OKLCH** em paleta orgânica editorial (primária verde-oliva/sálvia, fundo papel quente no tema claro, carvão aconchegante no tema escuro e acento âmbar para ofensivas/medalhas), `Drawer` nativo (Base UI), notificações via `Sonner` e áreas de toque otimizadas com `Hitbox`.
+- **FR-017**: A navegação mobile MUST exibir barra inferior fixa (respeitando `env(safe-area-inset-bottom)`) com as 4 abas principais (`Início`, `Desafios`, `Bíblia`, `Perfil`) e um botão central destacado (`+`) para abrir em 1 toque o fluxo de registro rápido de leitura/check-in; fluxos secundários (check-in multi-desafio, comentários, seletor de livro/capítulo/tradução e filtros) MUST adotar o padrão **Responsive Drawer/Dialog** (`Drawer` Bottom Sheet no mobile e `Dialog` centralizado no desktop).
+- **FR-018**: Em viewports desktop (`>= 1024px`), a navegação MUST adaptar-se para uma sidebar esquerda fixa (com as 4 abas, CTA destacado "Registrar leitura" e alternador de tema), mantendo feed e leitor bíblico em coluna principal focada (`~680px` / largura confortável de leitura) e exibindo ranking/resumo em painel lateral contextual dentro da tela de desafio.
 
 ### Key Entities
 

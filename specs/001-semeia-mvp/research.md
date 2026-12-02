@@ -52,7 +52,40 @@
   - Magic Link exclusivo elimina telas de senha, reset de senha e setup OAuth no MVP.
   - O parâmetro `next` (validado contra open redirect — somente caminhos relativos começando com `/`) garante que um usuário clicando em `/invite/ABC123` retorne exatamente ao convite após autenticar.
 
-## 6. PWA Mobile-First no Next.js App Router
+## 6. Arquitetura de UI — shadcn/ui 2026 (Base UI + `base-maia` + Tailwind CSS v4 OKLCH)
 
-- **Decisão**: Usar `src/app/manifest.ts` nativo do Next.js (gera `/manifest.webmanifest`), metadados Apple Web App (`appleWebApp: { capable: true }`), ícones PWA (`192x192`, `512x512`), `next-themes` (claro/escuro) e navegação inferior fixa em mobile (`md:hidden`) + barra lateral/topo em desktop (`hidden md:flex`).
-- **Justificativa**: Oferece experiência instalável de app nativo sem a fragilidade de service workers customizados complexos no MVP.
+- **Decisão**: Adotar **shadcn/ui (CLI v4 / padrão 2026)** configurado com `"style": "base-maia"` sobre primitivos **Base UI** (`@base-ui/react`), **Tailwind CSS v4** (CSS-first via `@import "tailwindcss"` e `@theme inline`, sem `tailwind.config.js`), tokens de cor em **OKLCH**, ícones **Lucide**, notificações via **Sonner** e utilitário **Hitbox** para alvos de toque mobile.
+- **Justificativa**:
+  - **Base UI como padrão 2026**: Em 2026 o shadcn/ui adotou Base UI como camada headless padrão para novos projetos; o componente `Drawer` (Bottom Sheet com gesto de arrastar) agora roda nativamente sobre Base UI, eliminando a dependência do legado `vaul` e entregando melhor comportamento em iOS Safari mobile e React 19 (sem `forwardRef`, com `data-slot` e prop `render` explícita em vez de `asChild`).
+  - **Estilo estrutural `base-maia`**: Entrega cantos suaves, espaçamento generoso e linguagem visual acolhedora ideal para um app consumer de hábito diário (ao contrário de presets densos/técnicos como `mira` ou `lyra`).
+  - **Micro-componentes oficiais 2026**: Uso de `Field`, `Item`, `Empty`, `Spinner`, `Input Group` e `Button Group` reduz boilerplate e padroniza formulários, listas de desafios/capítulos e estados vazios.
+  - **CSS-first + OKLCH**: Contraste perceptualmente uniforme entre tema claro e escuro, fundamental para leitura diária prolongada da Bíblia.
+- **Alternativas consideradas**:
+  - *Radix UI (`radix-maia` / `new-york`)*: Ainda suportado, porém com manutenção mais lenta e dependência legada (`vaul`) para bottom sheets mobile.
+  - *Estilos `nova` / `vega`*: Mais neutros ou compactos; `maia` comunica melhor o caráter orgânico e acolhedor do Semeia.
+
+## 7. Identidade Visual ("Orgânico Editorial Semeia") & Tipografia do Leitor
+
+- **Decisão**:
+  - **Paleta OKLCH**:
+    - **Tema Claro**: Fundo papel quente (*warm paper* off-white, evitando branco puro ofuscante), superfícies em areia/linho suave, texto principal em carvão profundo, primária **verde-oliva/sálvia** (remetendo a *Semeia* / crescimento) e acento **âmbar/terracota quente** para ofensivas (`🔥`), medalhas e progresso ativo.
+    - **Tema Escuro**: Fundo carvão quente aconchegante (não preto `#000` agressivo), superfícies elevadas suaves, texto marfim legível, primária sálvia luminosa e acento âmbar balanceado.
+  - **Pareamento Tipográfico (`next/font/google`)**:
+    - **UI / Interface**: Sans-serif limpa e legível (`Plus Jakarta Sans` ou `Inter`) para navegação, cards, rankings e formulários.
+    - **Leitor Bíblico**: Serifa editorial de alta legibilidade (`Lora` ou `Newsreader`) com números de versículo discretos em sobrescrito (`tabular-nums`), controle rápido `A-` / `A+` (4 níveis de escala salvos em `localStorage`) e barra flutuante de ações ao tocar versículos ("Anexar ao check-in" / "Copiar").
+- **Justificativa**: Entrega conforto editorial de app nativo de leitura (referência YouVersion/Kindle) com energia social nos cards de desafio/ofensiva (referência GymRats), sem exigir tabelas extras no banco para marca-texto no MVP (YAGNI).
+- **Alternativas consideradas**:
+  - *Sans-serif única sem controle de fonte*: Reduziria conforto em capítulos longos.
+  - *Estúdio completo de leitura (múltiplas famílias + marca-texto colorido no Postgres)*: Rejeitado no MVP por violar YAGNI.
+
+## 8. Navegação Mobile-First, Responsive Drawer/Dialog e Layout Desktop (`>= 1024px`)
+
+- **Decisão**:
+  - **PWA & Safe Area**: `src/app/manifest.ts` nativo do Next.js (`/manifest.webmanifest`), metadados Apple Web App (`appleWebApp: { capable: true }`), ícones `192x192` e `512x512`, `next-themes` (`class`, suporte claro/escuro/sistema), `body { position: relative; }` (requisito Base UI/Safari) e utilitários de `env(safe-area-inset-bottom)`.
+  - **Mobile (`< 1024px`)**: Barra inferior fixa (`BottomNav`) com 4 abas (`Início`, `Desafios`, `Bíblia`, `Perfil`) + **botão central destacado (`+`)** que abre em 1 toque o fluxo de registro rápido de leitura/check-in.
+  - **Padrão Responsive Drawer/Dialog**: Componente wrapper `ResponsiveModal` (`useMediaQuery("(min-width: 768px)")`) que renderiza `Drawer` (Base UI Bottom Sheet) no mobile e `Dialog` (Base UI modal centralizado) no desktop para check-in multi-desafio, registro físico, comentários, seletores de livro/capítulo/tradução e filtros.
+  - **Desktop (`>= 1024px`)**: A barra inferior é substituída por uma **sidebar esquerda fixa** (4 abas + CTA destacado "Registrar leitura" + alternador de tema). O conteúdo principal (feed, leitor bíblico, perfil) mantém **coluna central focada (`max-w-2xl` / ~680px)** para conforto de leitura, e a tela de detalhe do desafio (`/desafios/[id]`) aproveita a largura adicional com um **painel lateral contextual** exibindo ranking ao vivo, progresso coletivo e regras.
+- **Justificativa**: Garante o critério `SC-003` (check-in em até 3 toques no celular), evita linhas de texto bíblico excessivamente longas no desktop e dispensa service workers customizados complexos no MVP.
+- **Alternativas consideradas**:
+  - *Páginas full-screen para cada fluxo*: Quebra o contexto de leitura e aumenta atrito no mobile.
+  - *Dashboard widescreen multi-coluna em todas as telas*: Descaracteriza a ergonomia de leitura e o foco mobile-first.

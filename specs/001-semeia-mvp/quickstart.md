@@ -62,3 +62,13 @@ npm run typecheck
 npm run lint
 npm run test
 ```
+
+## Validação Visual e Fluxos End-to-End (Pós-Implementação)
+
+1. **Auth + Onboarding + Convite (`US-1`)**: Acesse `/invite/<CODIGO>` sem sessão → solicite Magic Link → abra o e-mail no Mailpit (`http://localhost:54324`) → conclua onboarding (`nome`, tradução `NVI`) → valide redirecionamento automático ao convite e entrada no desafio.
+2. **Design System `base-maia` + Temas OKLCH (`FR-016`)**: Alterne entre tema **Claro** (papel quente + verde-oliva + âmbar) e **Escuro** (carvão aconchegante) em viewports mobile (`390x844`) e desktop (`1280x800`), conferindo contraste e ausência de overflow horizontal.
+3. **Navegação & Responsive Drawer/Dialog (`FR-017`, `FR-018`)**:
+   - Mobile (`390x844`): verifique a Bottom Nav fixa com 4 abas + botão central `+`; toque em `+` e confirme abertura como **Bottom Sheet (`Drawer` Base UI)** com arraste para fechar.
+   - Desktop (`1280x800`): verifique a **Sidebar esquerda fixa**, coluna central focada (`~680px`), painel lateral de ranking em `/desafios/[id]` e abertura de check-in/comentários como **`Dialog`** centralizado.
+4. **Leitor Bíblico + Check-in Multi-Desafio (`US-3`, `FR-008`)**: Abra `/biblia/43/3` (`João 3`), teste o controle `A-`/`A+` (recarregue a página e valide persistência), toque em `João 3:16` para exibir a barra flutuante ("Anexar ao check-in" / "Copiar") e conclua a publicação em múltiplos desafios compatíveis (ver [api-contracts.md](./contracts/api-contracts.md) e [ui-design-system.md](./contracts/ui-design-system.md)).
+5. **PWA Manifesto (`SC-006`)**: Abra `/manifest.webmanifest` e valide nome `Semeia`, ícones `192x192` e `512x512` e modo `standalone`.
