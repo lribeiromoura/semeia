@@ -130,7 +130,7 @@ Na aba **Início / Meu Progresso** e **Perfil**, o usuário visualiza seu calend
 
 ### Functional Requirements
 
-- **FR-001**: O sistema MUST autenticar usuários exclusivamente via **Magic Link** por e-mail usando Supabase Auth, preservando a URL de retorno (especialmente links `/invite/[code]`) após o callback.
+- **FR-001**: O sistema MUST autenticar usuários via **E-mail e Senha** (entrar / criar conta) usando Supabase Auth, preservando a URL de retorno (especialmente links `/invite/[code]`) após o login/cadastro.
 - **FR-002**: O sistema MUST exigir conclusão de perfil básico (nome de exibição e tradução bíblica preferida em PT-BR) no primeiro acesso autenticado e permitir edição posterior (incluindo avatar opcional).
 - **FR-003**: O sistema MUST permitir criar desafios privados com título, descrição opcional, data de início, data de término, fuso horário (padrão `America/Sao_Paulo`), modalidade de desafio, regra de pontuação, meta mínima diária e meta coletiva opcional.
 - **FR-004**: O sistema MUST suportar as **6 modalidades de desafio** no MVP:

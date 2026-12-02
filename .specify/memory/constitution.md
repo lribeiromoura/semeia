@@ -24,7 +24,7 @@ Regras de negócio críticas — cálculo de pontuação (Dias Ativos, Capítulo
 
 - **Framework**: Next.js (App Router) com React e TypeScript (`strict: true`).
 - **Estilização & UI**: Tailwind CSS + shadcn/ui + suporte a temas Claro e Escuro + manifesto PWA.
-- **Backend & Dados**: Supabase (PostgreSQL, Auth com Magic Link, Storage privado/assinado para fotos de check-in e avatares, RLS).
+- **Backend & Dados**: Supabase (PostgreSQL, Auth com E-mail e Senha, Storage privado/assinado para fotos de check-in e avatares, RLS).
 - **Idioma**: Interface inteiramente em Português do Brasil (`pt-BR`); traduções da Bíblia selecionáveis pelo usuário (`NVI`, `ARA`, `ACF`, `NTLH` conforme disponibilidade do provedor) salvas no perfil.
 - **Observabilidade e Resiliência**: Tratamento claro de erros de rede/provedor bíblico (fallback amigável permitindo registro manual de leitura caso a API externa esteja temporariamente indisponível).
 
@@ -42,4 +42,4 @@ Regras de negócio críticas — cálculo de pontuação (Dias Ativos, Capítulo
 
 Esta Constituição prevalece sobre decisões ad-hoc durante o planejamento e a implementação. Qualquer alteração de princípio arquitetural, flexibilização de RLS ou mudança de stack exige emenda explícita neste documento com atualização de versão e justificativa na seção de *Complexity Tracking* do `plan.md`.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-01
+**Version**: 1.1.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-01 *(v1.1.0: Autenticação alterada de Magic Link para E-mail e Senha para eliminar dependência de SMTP/domínio próprio no MVP)*

@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useSearchParams } from "next/navigation";
-import { Mail, Sparkles, CheckCircle2, Sprout } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Lock, LogIn, Sparkles, Sprout, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { sanitizeNextPath } from "@/lib/domain/validators";
@@ -17,50 +17,134 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+function mapAuthErrorMessage(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (lower.includes("invalid login credentials")) {
+    return "E-mail ou senha incorretos.";
+  }
+  if (lower.includes("user already registered")) {
+    return "Este e-mail já possui conta. Use a aba Entrar.";
+  }
+  if (lower.includes("email not confirmed")) {
+    return "Confirme seu e-mail antes de entrar (ou desative 'Confirm email' no Supabase Auth).";
+  }
+  if (lower.includes("password should be at least")) {
+    return "A senha deve ter pelo menos 6 caracteres.";
+  }
+  if (lower.includes("rate limit")) {
+    return "Muitas tentativas em sequência. Aguarde um instante e tente novamente.";
+  }
+  return raw || "Não foi possível autenticar. Tente novamente.";
+}
 
 function LoginForm() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = sanitizeNextPath(searchParams.get("next"));
   const authError = searchParams.get("error");
 
+  const [mode, setMode] = React.useState<"login" | "signup">("login");
   const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
   const [loading, setLoading] = React.useState(false);
-  const [sentTo, setSentTo] = React.useState<string | null>(null);
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function redirectAfterAuth(userId: string) {
+    const supabase = createClient();
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("onboarding_completed")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (!profile?.onboarding_completed) {
+      const target =
+        nextPath && nextPath !== "/"
+          ? `/onboarding?next=${encodeURIComponent(nextPath)}`
+          : "/onboarding";
+      router.replace(target);
+      router.refresh();
+      return;
+    }
+
+    router.replace(nextPath);
+    router.refresh();
+  }
+
+  async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
-    const trimmed = email.trim();
-    if (!trimmed) {
-      toast.error("Informe um e-mail válido.");
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      toast.error("Informe seu e-mail e senha.");
       return;
     }
 
     setLoading(true);
     try {
       const supabase = createClient();
-      const siteUrl =
-        process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
-      const callbackUrl = new URL("/auth/callback", siteUrl);
-      if (nextPath && nextPath !== "/") {
-        callbackUrl.searchParams.set("next", nextPath);
-      }
-
-      const { error } = await supabase.auth.signInWithOtp({
-        email: trimmed,
-        options: {
-          emailRedirectTo: callbackUrl.toString(),
-        },
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
       });
 
-      if (error) {
-        toast.error(error.message || "Não foi possível enviar o link mágico.");
+      if (error || !data.user) {
+        toast.error(mapAuthErrorMessage(error?.message ?? ""));
         return;
       }
 
-      setSentTo(trimmed);
-      toast.success("Link mágico enviado! Verifique sua caixa de entrada.");
+      toast.success("Bem-vindo de volta!");
+      await redirectAfterAuth(data.user.id);
     } catch {
-      toast.error("Erro inesperado ao enviar o link de acesso.");
+      toast.error("Erro inesperado ao entrar.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSignup(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      toast.error("Informe um e-mail válido.");
+      return;
+    }
+    if (password.length < 6) {
+      toast.error("A senha deve ter pelo menos 6 caracteres.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      toast.error("As senhas não coincidem.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.auth.signUp({
+        email: trimmedEmail,
+        password,
+      });
+
+      if (error) {
+        toast.error(mapAuthErrorMessage(error.message));
+        return;
+      }
+
+      if (data.session && data.user) {
+        toast.success("Conta criada com sucesso!");
+        await redirectAfterAuth(data.user.id);
+        return;
+      }
+
+      // Fallback caso "Confirm email" ainda esteja ligado no Supabase
+      toast.info(
+        "Conta criada! Confira seu e-mail para confirmar o cadastro e depois faça login."
+      );
+      setMode("login");
+    } catch {
+      toast.error("Erro inesperado ao criar conta.");
     } finally {
       setLoading(false);
     }
@@ -82,85 +166,157 @@ function LoginForm() {
 
         <Card className="border-border/70 shadow-sm">
           <CardHeader>
-            <CardTitle className="text-xl">Entrar com Link Mágico</CardTitle>
+            <CardTitle className="text-xl">
+              {mode === "login" ? "Entrar na sua conta" : "Criar nova conta"}
+            </CardTitle>
             <CardDescription>
-              Sem senhas para decorar — enviaremos um link seguro direto para o
-              seu e-mail.
+              {nextPath.startsWith("/invite/")
+                ? "Entre ou crie sua conta para confirmar sua participação no desafio."
+                : "Acesse com seu e-mail e senha em poucos segundos."}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {authError ? (
               <div className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                Não foi possível concluir seu acesso. Solicite um novo link
-                mágico abaixo.
+                Não foi possível concluir seu acesso. Entre com seu e-mail e
+                senha abaixo.
               </div>
             ) : null}
 
-            {sentTo ? (
-              <div className="space-y-4 rounded-2xl border border-primary/25 bg-accent/50 p-5 text-center">
-                <div className="mx-auto flex size-11 items-center justify-center rounded-full bg-primary/15 text-primary">
-                  <CheckCircle2 className="size-6" />
-                </div>
-                <div className="space-y-1">
-                  <p className="font-semibold text-foreground">
-                    Confira seu e-mail
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    Enviamos um link de acesso para{" "}
-                    <span className="font-medium text-foreground">{sentTo}</span>.
-                    Abra o link no mesmo navegador para continuar.
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => setSentTo(null)}
-                >
-                  Usar outro e-mail ou reenviar
-                </Button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <Field>
-                  <FieldLabel htmlFor="email">Seu e-mail</FieldLabel>
-                  <Input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    placeholder="voce@exemplo.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    disabled={loading}
-                  />
-                  <FieldDescription>
-                    {nextPath.startsWith("/invite/")
-                      ? "Após confirmar o link, você voltará direto para o convite do desafio."
-                      : "Usamos seu e-mail apenas para autenticar sua conta."}
-                  </FieldDescription>
-                </Field>
+            <Tabs
+              value={mode}
+              onValueChange={(v) => setMode(v as "login" | "signup")}
+            >
+              <TabsList className="w-full">
+                <TabsTrigger value="login">Entrar</TabsTrigger>
+                <TabsTrigger value="signup">Criar conta</TabsTrigger>
+              </TabsList>
 
-                <Button
-                  type="submit"
-                  size="lg"
-                  className="w-full"
-                  disabled={loading}
-                >
-                  {loading ? (
-                    <>
-                      <Spinner />
-                      Enviando link...
-                    </>
-                  ) : (
-                    <>
-                      <Mail className="size-4" />
-                      Enviar link mágico
-                    </>
-                  )}
-                </Button>
-              </form>
-            )}
+              <TabsContent value="login" className="mt-4">
+                <form onSubmit={handleLogin} className="space-y-4">
+                  <Field>
+                    <FieldLabel htmlFor="login-email">E-mail</FieldLabel>
+                    <Input
+                      id="login-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      placeholder="voce@exemplo.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      disabled={loading}
+                    />
+                  </Field>
+
+                  <Field>
+                    <FieldLabel htmlFor="login-password">Senha</FieldLabel>
+                    <Input
+                      id="login-password"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                      minLength={6}
+                      placeholder="Sua senha"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      disabled={loading}
+                    />
+                  </Field>
+
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full"
+                    disabled={loading}
+                  >
+                    {loading ? (
+                      <>
+                        <Spinner />
+                        Entrando...
+                      </>
+                    ) : (
+                      <>
+                        <LogIn className="size-4" />
+                        Entrar
+                      </>
+                    )}
+                  </Button>
+                </form>
+              </TabsContent>
+
+              <TabsContent value="signup" className="mt-4">
+                <form onSubmit={handleSignup} className="space-y-4">
+                  <Field>
+                    <FieldLabel htmlFor="signup-email">E-mail</FieldLabel>
+                    <Input
+                      id="signup-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      placeholder="voce@exemplo.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      disabled={loading}
+                    />
+                  </Field>
+
+                  <Field>
+                    <FieldLabel htmlFor="signup-password">Senha</FieldLabel>
+                    <Input
+                      id="signup-password"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      minLength={6}
+                      placeholder="Mínimo 6 caracteres"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      disabled={loading}
+                    />
+                  </Field>
+
+                  <Field>
+                    <FieldLabel htmlFor="signup-confirm">
+                      Confirmar senha
+                    </FieldLabel>
+                    <Input
+                      id="signup-confirm"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      minLength={6}
+                      placeholder="Digite a senha novamente"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      disabled={loading}
+                    />
+                    <FieldDescription className="flex items-center gap-1">
+                      <Lock className="size-3" />
+                      Sua senha é protegida pelo Supabase Auth.
+                    </FieldDescription>
+                  </Field>
+
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full"
+                    disabled={loading}
+                  >
+                    {loading ? (
+                      <>
+                        <Spinner />
+                        Criando conta...
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="size-4" />
+                        Criar conta e entrar
+                      </>
+                    )}
+                  </Button>
+                </form>
+              </TabsContent>
+            </Tabs>
           </CardContent>
         </Card>
 

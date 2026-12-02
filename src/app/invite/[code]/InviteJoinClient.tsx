@@ -52,7 +52,7 @@ export function InviteJoinClient({
         render={<Link href={`/login?next=${encodeURIComponent(`/invite/${code}`)}`} />}
       >
         <LogIn className="size-4" />
-        Entrar com Link Mágico para aceitar
+        Entrar ou criar conta para aceitar
       </Button>
     );
   }
