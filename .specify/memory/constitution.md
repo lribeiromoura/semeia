@@ -1,50 +1,45 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# Semeia Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Experiência Mobile-First & Hábito Sem Atrito
+Toda tela, fluxo e interação do **Semeia** deve ser desenhada primeiro para uso móvel (PWA instalável com navegação inferior estilo GymRats), otimizada para uso com uma mão e leitura confortável da Bíblia (suporte nativo a tema claro e escuro, tipografia legível e carregamento rápido). O fluxo principal — abrir o app, ler um capítulo ou registrar uma leitura física e publicar o check-in nos desafios compatíveis — deve exigir o mínimo de toques possível.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. Segurança by Design e RLS Rigoroso (NON-NEGOTIABLE)
+Nenhuma tabela de domínio no PostgreSQL/Supabase pode existir sem **Row Level Security (RLS)** habilitado e políticas explícitas de leitura/escrita. Dados de um desafio privado (feed, check-ins, fotos, reações, comentários, ranking e lista de membros) só podem ser acessados por participantes autenticados daquele desafio. Nenhuma chave privilegiada (`service_role`) pode vazar para o cliente; toda mutação crítica e cálculo de integridade (janela diária estrita, validação de escopo e pontuação) deve ser validado no servidor/banco.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. Abstração de Provedor da Bíblia (Adapter + Cache)
+O consumo do texto bíblico externo deve sempre passar por Route Handlers do Next.js (`/api/bible/...`) atrás de uma interface de **Adapter** (`BibleProvider`). O cliente nunca deve acoplar-se diretamente a um endpoint externo específico. Capítulos buscados devem ser cacheados de forma responsável (evitando raspagem em massa e respeitando limites do provedor) para oferecer leitura instantânea e permitir troca de provedor sem impacto nas camadas de UI ou domínio.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. Regra de Constância Estrita e Integridade Temporal
+Check-ins de desafio seguem estritamente o dia civil atual no fuso horário configurado do desafio (padrão `America/Sao_Paulo`), sem check-in retroativo. Todos os cálculos de dia ativo, streak (ofensiva), teto diário e elegibilidade de escopo devem ser determinísticos, baseados em timestamp do servidor convertido para o fuso do desafio, garantindo ranking justo entre todos os participantes.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### V. Evolução Declarativa de Banco e Contratos Tipados
+Toda alteração de schema, função SQL, trigger, política RLS ou bucket de Storage deve ser versionada em `supabase/migrations/` com suporte completo tanto ao **Supabase Local (CLI/Docker)** quanto ao **Supabase Cloud**. O código TypeScript deve operar em modo `strict`, com validação de entrada via `zod` nas fronteiras (Route Handlers / Server Actions) e tipos gerados/alinhados ao schema do Postgres.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+### VI. Qualidade Verificável e Simplicidade Pragmática (YAGNI)
+Regras de negócio críticas — cálculo de pontuação (Dias Ativos, Capítulos Lidos, Pontos com Bônus), cálculo de streak estrito por fuso, compatibilidade de capítulos com os 6 tipos de desafio e parser do Adapter da Bíblia — devem ter testes unitários automatizados antes ou junto da entrega. Evita-se complexidade especulativa fora do escopo do MVP (ex.: sem OAuth/senha além do Magic Link, sem chat em tempo real no MVP, sem microserviços).
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+## Technical & Stack Constraints
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+- **Framework**: Next.js (App Router) com React e TypeScript (`strict: true`).
+- **Estilização & UI**: Tailwind CSS + shadcn/ui + suporte a temas Claro e Escuro + manifesto PWA.
+- **Backend & Dados**: Supabase (PostgreSQL, Auth com Magic Link, Storage privado/assinado para fotos de check-in e avatares, RLS).
+- **Idioma**: Interface inteiramente em Português do Brasil (`pt-BR`); traduções da Bíblia selecionáveis pelo usuário (`NVI`, `ARA`, `ACF`, `NTLH` conforme disponibilidade do provedor) salvas no perfil.
+- **Observabilidade e Resiliência**: Tratamento claro de erros de rede/provedor bíblico (fallback amigável permitindo registro manual de leitura caso a API externa esteja temporariamente indisponível).
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+## Development Workflow & Quality Gates
+
+1. **Fluxo Spec-Driven Development**: Toda feature segue `constitution.md` → `spec.md` → `plan.md` (+ `data-model.md` e `contracts/`) → `tasks.md` → implementação incremental por User Story.
+2. **Quality Gates antes de concluir cada User Story**:
+   - `npm run lint` e `npm run typecheck` sem erros.
+   - Testes unitários de regras de domínio (`scoring`, `streaks`, `scope-matcher`, `bible-adapter`) passando.
+   - Migrations aplicáveis do zero (`supabase db reset` / validação SQL) com políticas RLS testadas.
+   - Verificação visual mobile (`390x844`) e desktop em tema claro e escuro.
+3. **Commits semânticos**: Commits pequenos e rastreáveis por fase/tarefa.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+Esta Constituição prevalece sobre decisões ad-hoc durante o planejamento e a implementação. Qualquer alteração de princípio arquitetural, flexibilização de RLS ou mudança de stack exige emenda explícita neste documento com atualização de versão e justificativa na seção de *Complexity Tracking* do `plan.md`.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-01
